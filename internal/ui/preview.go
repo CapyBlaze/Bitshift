@@ -14,6 +14,21 @@ import (
 	"golang.org/x/image/draw"
 )
 
+const previewWidth = 28
+
+func (m Model) boxHeight() int {
+	boxH := m.height - 8
+	if boxH < 6 {
+		boxH = 12
+	}
+
+	return boxH
+}
+
+func (m Model) previewRows() int {
+	return max(4, (m.boxHeight() - 4) / 2)
+} 
+
 func renderPreview(path string, width, height int) string {
 	img, err := imaging.Open(path, imaging.AutoOrientation(true))
 	if err != nil {
