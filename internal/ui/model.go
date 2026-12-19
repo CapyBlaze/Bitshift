@@ -4,13 +4,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
 	"github.com/CapyBlaze/Bitshift/internal/converter"
+	"github.com/charmbracelet/bubbles/progress"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
+
+var sem = make(chan struct{}, max(2, runtime.NumCPU()))
 
 type fileItem struct {
 	path     string
@@ -41,12 +45,18 @@ type Model struct {
 	offset     int
 	height     int
 	preview    map[string]string
+	progress   progress.Model
+	sumIn 	   int64
+	sumOut     int64
+	failed	   int
+	summary    string
 }
 
 func NewModel(startDir string) Model {
 	m := Model{
 		presets: converter.DefaultPresets,
 		preview: map[string]string{},
+		progress: progress.New(progress.WithDefaultGradient(), progress.WithWidth(40)),
 	}
 	m.loadDir(startDir)
 	return m
@@ -258,13 +268,26 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case convertDoneMsg:
 		m.doneCount++
 		if msg.err != nil {
-			m.files[msg.index].status = fmt.Sprintf("Error: %v", msg.err)
+			m.failed++
+			m.files[msg.index].status = "Error: " + truncateName(msg.err.Error(), 20)
 		} else {
-			m.files[msg.index].status = fmt.Sprintf("Done (%d bytes)", msg.result.OutputBytes)
+			m.sumIn += msg.result.InputBytes
+			m.sumOut += msg.result.OutputBytes
+			m.files[msg.index].status = fmt.Sprintf("Ok %+.0f%%", msg.result.DeltaPct)
+			m.files[msg.index].selected = false
 		}
 
 		if m.doneCount >= m.totalJobs {
 			m.converting = false
+			pct := 0.0
+
+			if m.sumIn > 0 {
+				pct = float64(m.sumOut - m.sumIn) / float64(m.sumIn) * 100
+			}
+
+			m.summary = fmt.Sprintf("%d converted, %d failed: %s -> %s (%+.0f%%)", 
+				m.doneCount - m.failed, m.failed, 
+				converter.FormatBytes(m.sumIn), converter.FormatBytes(m.sumOut), pct)
 		}
 	}
 
@@ -288,7 +311,8 @@ func (m *Model) startConversion() tea.Cmd {
 
 	m.errMsg = ""
 	m.converting = true
-	m.doneCount = 0
+	m.summary = ""
+	m.doneCount, m.failed, m.sumIn, m.sumOut = 0, 0, 0, 0
 	m.totalJobs = len(targets)
 
 	cmds := make([]tea.Cmd, 0, len(targets))
@@ -299,6 +323,8 @@ func (m *Model) startConversion() tea.Cmd {
 		i := idx
 
 		cmds = append(cmds, func() tea.Msg {
+			sem <- struct{}{}
+			defer func() { <-sem }()
 			res, err := converter.ConvertFile(src, srcDir, preset)
 			return convertDoneMsg{index: i, result: res, err: err}
 		})
@@ -421,5 +447,13 @@ func (m Model) View() string {
 			Foreground(lipgloss.Color("196")).
 			Render(m.errMsg)
 	}
-	return header + "\n" + body + errLine + footer
+
+	status := ""
+	if m.converting {
+		status = "\n" + m.progress.ViewAs(float64(m.doneCount) / float64(m.totalJobs)) +
+			fmt.Sprintf(" %d/%d", m.doneCount, m.totalJobs)
+	} else if m.summary != "" {
+		status = "\n" + activeStyle.Render(m.summary)		
+	}
+	return header + "\n" + body + errLine + status + footer
 }
