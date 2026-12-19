@@ -2,7 +2,9 @@ package ui
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/CapyBlaze/Bitshift/internal/converter"
@@ -13,6 +15,8 @@ import (
 type fileItem struct {
 	path     string
 	name     string
+	isDir	 bool
+	isParent bool
 	selected bool
 	status   string
 }
@@ -25,31 +29,146 @@ type convertDoneMsg struct {
 
 type Model struct {
 	dir 		string
-	outDir 		string
 	files 		[]fileItem
 	cursor 		int
 	presets 	[]converter.Preset
 	presetIdx 	int
 	converting 	bool
 	doneCount 	int
+	totalJobs 	int
 	quitting 	bool
+	errMsg 		string
+	offset 		int
+	height 		int
 }
 
-func NewModel(dir string, paths []string) Model {
-	items := make([]fileItem, 0, len(paths))
-	for _, path := range paths {
-		items = append(items, fileItem{
-			path: path,
-			name: filepath.Base(path),
-			status: "Done",
+func NewModel(startDir string) Model {
+	m := Model{
+		presets: converter.DefaultPresets,
+	}
+	m.loadDir(startDir)
+	return m
+}
+
+func truncateName(name string, maxLen int) string {
+	r := []rune(name)
+	if len(r) <= maxLen {
+		return name
+	}
+
+	if maxLen <= 1 {
+		return "..."
+	}
+
+	return string(r[:maxLen - 3]) + "..."
+}
+
+func (m *Model) loadDir(dir string) {
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		absDir = dir
+	}
+
+	entries, err := os.ReadDir(absDir)
+	if err != nil {
+		m.errMsg = fmt.Sprintf("Error reading directory: %v", err)
+		return
+	}
+
+	var dirs []fileItem
+	var imgs []fileItem
+
+	parent := filepath.Dir(absDir)
+	if parent != absDir {
+		dirs = append(dirs, fileItem{
+			path: 	  parent, 
+			name: 	  "..",
+			isDir: 	  true,
+			isParent: true,
+			status:   "parent", 
 		})
 	}
 
-	return Model{
-		dir: dir,
-		outDir: filepath.Join(dir, "out"),
-		files: items,
-		presets: converter.DefaultPresets,
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+
+		fullPath := filepath.Join(absDir, name)
+		if entry.IsDir() {
+			dirs = append(dirs, fileItem{
+				path:   fullPath,
+				name:   name,
+				isDir:  true,
+				status: "directory",
+			})
+
+		} else if converter.IsSupportedImage(fullPath) {
+			imgs = append(imgs, fileItem{
+				path: 	fullPath,
+				name: 	name,
+				status: "image",
+			})
+		}
+	}
+
+	sort.Slice(dirs, func(i, j int) bool {
+		if dirs[i].isParent {
+			return true
+		}
+
+		if dirs[j].isParent {
+			return false
+		}
+
+		return strings.ToLower(dirs[i].name) < strings.ToLower(dirs[j].name)
+	})
+
+	sort.Slice(imgs, func(i, j int) bool {
+		return strings.ToLower(imgs[i].name) < strings.ToLower(imgs[j].name)
+	})
+
+	m.dir = absDir
+	m.files = append(dirs, imgs...)
+	m.cursor = 0
+	m.errMsg = ""
+}
+
+func (m Model) visibleRows() int {
+	if m.height <= 0 {
+		return 10
+	}
+
+	rows := m.height - 10
+	if rows < 3 {
+		return 3
+	}
+	return rows
+}
+
+func (m *Model) syncScroll() {
+	vis := m.visibleRows()
+	if len(m.files) == 0 {
+		m.offset = 0
+		m.cursor = 0
+		m.syncScroll()
+		return
+	}
+
+	if m.cursor < m.offset {
+		m.offset = m.cursor
+	} else if m.cursor >= m.offset + vis {
+		m.offset = m.cursor - vis + 1
+	}
+
+	maxOffset := len(m.files) - vis
+	if maxOffset < 0 {
+		maxOffset = 0
+	}
+
+	if m.offset > maxOffset {
+		m.offset = maxOffset
 	}
 }
 
@@ -59,6 +178,9 @@ func (m Model) Init() tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.height = msg.Height
+		m.syncScroll()
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "ctrl+c", "q":
@@ -67,27 +189,50 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "up", "k":
 			if !m.converting && m.cursor > 0 {
 				m.cursor--
+				m.syncScroll()
 			}
 		case "down", "j":
 			if !m.converting && m.cursor < len(m.files) - 1 {
 				m.cursor++
+				m.syncScroll()
+			}
+		case "backspace", "b":
+			if !m.converting {
+				parentDir := filepath.Dir(m.dir)
+				if parentDir != m.dir {
+					m.loadDir(parentDir)
+				}
 			}
 		case " ":
 			if !m.converting && len(m.files) > 0 {
-				m.files[m.cursor].selected = !m.files[m.cursor].selected
+				cur := &m.files[m.cursor]
+				if !cur.isDir {
+					cur.selected = !cur.selected
+				}
 			}
 		case "a":
 			if !m.converting && len(m.files) > 0 {
 				allSelected := true
+				hasImg := false
+
 				for _, f := range m.files {
+					if !f.isDir {
+						continue
+					}
+
+					hasImg = true
 					if !f.selected {
 						allSelected = false
 						break
 					}
 				}
 
-				for i := range m.files {
-					m.files[i].selected = !allSelected
+				if hasImg {
+					for i := range m.files {
+						if !m.files[i].isDir {
+							m.files[i].selected = !allSelected
+						}
+					}
 				}
 			}
 		case "tab", "right", "l":
@@ -100,6 +245,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "enter":
 			if !m.converting && len(m.files) > 0 {
+				cur := m.files[m.cursor]
+				if cur.isDir {
+					m.loadDir(cur.path)
+					return m, nil
+				}
+
 				return m, m.startConversion()
 			}
 		}
@@ -112,7 +263,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.files[msg.index].status = fmt.Sprintf("Done (%d bytes)", msg.result.OutputBytes)
 		}
 
-		if m.doneCount == m.selectedCount() {
+		if m.doneCount >= m.totalJobs {
 			m.converting = false
 		}
 	}
@@ -120,47 +271,35 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) selectedCount() int {
-	n := 0
-	for _, f := range m.files {
-		if f.selected {
-			n++
-		}
-	}
-
-	if n == 0 && len(m.files) > 0 {
-		return 1
-	}
-
-	return n
-}
-
 func (m *Model) startConversion() tea.Cmd {
 	preset := m.presets[m.presetIdx]
-	outDir := m.outDir
 
 	var targets []int
 	for i, f := range m.files {
-		if f.selected {
+		if !f.isDir && f.selected {
 			targets = append(targets, i)
 		}
 	}
 
 	if len(targets) == 0 {
-		targets = []int{m.cursor}
+		m.errMsg = "No files selected for conversion"
+		return nil
 	}
 
+	m.errMsg = ""
 	m.converting = true
 	m.doneCount = 0
+	m.totalJobs = len(targets)
 
 	cmds := make([]tea.Cmd, 0, len(targets))
 	for _, idx := range targets {
 		src := m.files[idx].path
+		srcDir := filepath.Dir(src)
 		m.files[idx].status = "Converting..."
 		i := idx
 
 		cmds = append(cmds, func() tea.Msg {
-			res, err := converter.ConvertImage(src, outDir, preset)
+			res, err := converter.ConvertFile(src, srcDir, preset)
 			return convertDoneMsg{index: i, result: res, err: err}
 		})
 	}
@@ -174,6 +313,7 @@ func (m Model) View() string {
 	}
 
 	titleStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("86"))
+	dirStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("39")).Bold(true)
 	boxStyle := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
 	activeStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("212")).Bold(true)
 
@@ -181,26 +321,92 @@ func (m Model) View() string {
 	header := titleStyle.Render("BITSHIFT") + fmt.Sprintf(" - %s | Preset: %s", m.dir, preset.Name)
 
 	var listBuilder strings.Builder
-	if len(m.files) == 0 {
-		listBuilder.WriteString("No supported image files found in the directory.")
+
+	if m.errMsg != "" {
+		listBuilder.WriteString(m.errMsg)
+	} else if len(m.files) == 0 {
+		listBuilder.WriteString("Folder is empty or no images were found")
 	} else {
-		for i, f := range m.files {
-			check := "[ ]"
-			if f.selected {
-				check = "[x]"
+		vis := m.visibleRows()
+
+		start := m.offset
+		if start > len(m.files) {
+			start = len(m.files)
+		}
+
+		end := start + vis
+		if end > len(m.files) {
+			end = len(m.files)
+		}
+
+		if start > 0 {
+			listBuilder.WriteString(fmt.Sprintf("... (showing %d-%d of %d)", start, end, len(m.files)))
+		}
+
+		for i := start; i < end; i++ {
+			f := m.files[i]
+			var line string
+			if f.isDir {
+				label := f.name + "/"
+				if f.isParent {
+					label = ".."
+				}
+				line = dirStyle.Render("[DIR] " + label)
+			} else {
+				check := "[ ]"
+				if f.selected {
+					check = "[x]"
+				}
+				line = fmt.Sprintf("%s %s (%s)", check, truncateName(f.name, 26), f.status)
 			}
+
 			cursor := " "
-			line := fmt.Sprintf("%s %s (%s)", check, f.name, f.status)
 			if i == m.cursor {
 				cursor = ">"
 				line = activeStyle.Render(line)
 			}
-			listBuilder.WriteString(cursor + line + "\n")
+
+			listBuilder.WriteString(cursor)
+			listBuilder.WriteString(line)
+			listBuilder.WriteString("\n")
+		}
+
+		if end < len(m.files) {
+			listBuilder.WriteString(fmt.Sprintf("... (showing %d-%d of %d)", start + 1, end, len(m.files)))
 		}
 	}
 
 	footer := "\n[j/k] Move  [space] Select  [a] Select All  [tab/shift+tab] Change Preset  [enter] Convert  [q] Quit\n"
-	footer += fmt.Sprintf("Output: %s\n", m.outDir)
 
-	return header + "\n" + boxStyle.Render(strings.TrimRight(listBuilder.String(), "\n")) + footer
+	maxBoxH := m.visibleRows() + 4
+	if m.height > 0 && m.height - 4 > 6 {
+		maxBoxH = m.height - 4
+	}
+	left := boxStyle.
+		Width(48).
+		MaxHeight(maxBoxH).
+		Render(strings.TrimRight(listBuilder.String(), "\n"))
+
+	boxH := m.height - 8
+	if boxH < 6 {
+		boxH = 12
+	}
+
+	previewRows := (boxH - 4) / 2
+	if previewRows < 4 {
+		previewRows = 4
+	}
+
+	previewContent := "Select an image to preview"
+	if len(m.files) > 0 && !m.files[m.cursor].isDir {
+		previewContent = renderPreview(m.files[m.cursor].path, 28, previewRows)
+	}
+
+	right := boxStyle.
+		Width(34).
+		MaxHeight(boxH + 2).
+		Render(previewContent)
+
+	body := lipgloss.JoinHorizontal(lipgloss.Top, left, " ", right)
+	return header + "\n" + body + footer
 }

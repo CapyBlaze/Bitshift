@@ -65,7 +65,7 @@ func IsSupportedImage(path string) bool {
 	}
 }
 
-func ConvertImage(srcPath, outDir string, preset Preset) (Result, error) {
+func ConvertFile(srcPath, outDir string, preset Preset) (Result, error) {
 	var res Result
 	res.InputPath = srcPath
 
@@ -91,11 +91,16 @@ func ConvertImage(srcPath, outDir string, preset Preset) (Result, error) {
 		return res, fmt.Errorf("failed to decode image: %w", err)
 	}
 
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		return res, fmt.Errorf("failed to create output directory: %w", err)
+	srcDir := filepath.Dir(srcPath)
+	base := baseNameWithoutExt(srcPath)
+	ext := string(preset.Format)
+
+	outputBase := base
+	if strings.EqualFold(filepath.Ext(srcPath), "." + ext) {
+		outputBase = base + "_converted"
 	}
 
-	outPath := nextAvailablePath(outDir, baseNameWithoutExt(srcPath), string(preset.Format))
+	outPath := nextAvailablePath(srcDir, outputBase, ext)
 	out, err := os.Create(outPath)
 	if err != nil {
 		return res, fmt.Errorf("failed to create output file: %w", err)
