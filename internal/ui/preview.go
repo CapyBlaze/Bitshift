@@ -25,10 +25,16 @@ func renderPreview(path string, width, height int) string {
 	}
 
 	bounds := img.Bounds()
-	origW, origH := bounds.Dx(), bounds.Dy()
 
-	info := fmt.Sprintf("Format: %s\nFile Size: %s\nOriginal Size: %dx%d\n\n", strings.ToUpper(format), humanSize(path), origW, origH)
+	info := fmt.Sprintf("Format: %s\nFile Size: %s\nOriginal Size: %dx%d\n\n", 
+		strings.ToUpper(format), humanSize(path), bounds.Dx(), bounds.Dy())
 
+	return info + renderImage(img, width, height)
+}
+
+func renderImage(img image.Image, width, height int) string {
+	bounds := img.Bounds()
+	
 	targetW, targetH := width, height*2
 	if targetW < 8 {
 		targetW = 8

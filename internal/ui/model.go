@@ -51,6 +51,85 @@ type Model struct {
 	failed	   int
 	summary    string
 	quality    int
+	outSub     bool
+	afeters    map[string]string
+	showAfter  bool
+	showHelp   bool 
+}
+
+type estimateMsg struct {
+	key   string
+	bytes int64
+}
+
+type job struct {
+	path string
+	idx  int
+}
+
+func (m Model) previewRows() int {
+	boxH := m.height - 8
+	if boxH < 6 {
+		boxH = 12
+	}
+
+	return max(4, (boxH - 4) / 2)
+}
+
+func (m Model) outDirFor(src string) string {
+	d := filepath.Dir(src)
+	if m.outSub {
+		return filepath.Join(d, converter.OutSubDir)
+	}
+
+	return d
+}
+
+func (m Model) estimateKey(path string) string {
+	p := m.currentPreset()
+	return fmt.Sprintf("%s|%s|%d|%d", path, p.Format, p.Quality, p.MaxDim)
+}
+
+func (m *Model) requestEstimate() tea.Cmd {
+	if m.converting || len(m.files) == 0 || m.files[m.cursor].isDir {
+		return nil
+	}
+
+	path := m.files[m.cursor].path
+	key := m.estimateKey(path)
+	if _, ok := m.preview[key]; ok {
+		return nil
+	}
+
+	m.estimates[key] = -1
+	p := m.currentPreset()
+
+	return func() tea.Msg {
+		n, err := converter.Estimate(path, p)
+		if err != nil {
+			n = -2
+		}
+
+		return estimateMsg{key: key, bytes: n}
+	}
+}
+
+func (m Model) estimateLine(f fileItem) string {
+	est, ok := m.estimates[m.estimateKey(f.path)]
+
+	switch {
+	case !ok || est == -1:
+		return "Estimating..."
+	case est < 0:
+		return "Error estimating"
+	}
+
+	d := 0.0
+	if f.size > 0 {
+		d = float64(est - f.size) / float64(f.size) * 100
+	}
+
+	return fmt.Sprintf("Output: %s (%+.0f%%)", converter.FormatBytes(est), d)
 }
 
 func NewModel(startDir string) Model {
@@ -243,7 +322,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case " ":
 			if !m.converting && len(m.files) > 0 {
 				cur := &m.files[m.cursor]
-				if !cur.isDir {
+				if !cur.isParent {
 					cur.selected = !cur.selected
 				}
 			}
@@ -269,6 +348,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						}
 					}
 				}
+			}
+		case "o":
+			if !m.converting {
+				m.outSub = !m.outSub
 			}
 		case "tab", "right", "l":
 			if !m.converting && len(m.presets) > 0 {
@@ -298,12 +381,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.doneCount++
 		if msg.err != nil {
 			m.failed++
-			m.files[msg.index].status = "Error: " + truncateName(msg.err.Error(), 20)
+			if msg.index >= 0 {
+				m.files[msg.index].status = "Error: " + truncateName(msg.err.Error(), 20)
+			}
 		} else {
 			m.sumIn += msg.result.InputBytes
 			m.sumOut += msg.result.OutputBytes
-			m.files[msg.index].status = fmt.Sprintf("Ok %+.0f%%", msg.result.DeltaPct)
-			m.files[msg.index].selected = false
+
+			if msg.index >= 0 {
+				m.files[msg.index].status = fmt.Sprintf("Ok %+.0f%%", msg.result.DeltaPct)
+				m.files[msg.index].selected = false
+			}
 		}
 
 		if m.doneCount >= m.totalJobs {
@@ -317,23 +405,41 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.summary = fmt.Sprintf("%d converted, %d failed: %s -> %s (%+.0f%%)", 
 				m.doneCount - m.failed, m.failed, 
 				converter.FormatBytes(m.sumIn), converter.FormatBytes(m.sumOut), pct)
+
+			for i := range m.files {
+				if m.files[i].isDir {
+					m.files[i].selected = false
+				}
+			}
 		}
+	case estimateMsg:
+		m.estimates[msg.key] = msg.bytes
 	}
 
-	return m, nil
+	return m, m.requestEstimate()
 }
 
 func (m *Model) startConversion() tea.Cmd {
 	preset := m.currentPreset()
 
-	var targets []int
+	var jobs []job
 	for i, f := range m.files {
-		if !f.isDir && f.selected {
-			targets = append(targets, i)
+		if f.isParent || !f.selected {
+			continue
+		}
+
+		m.files[i].status = "Converting..."
+		if f.isDir {
+			for _, p := range converter.CollectImages(f.path, true) {
+				jobs = append(jobs, job{p, -1})
+			}
+		} else {
+			jobs = append(jobs, job{f.path, i})
 		}
 	}
 
-	if len(targets) == 0 {
+
+	if len(jobs) == 0 {
 		m.errMsg = "No files selected for conversion"
 		return nil
 	}
@@ -342,20 +448,17 @@ func (m *Model) startConversion() tea.Cmd {
 	m.converting = true
 	m.summary = ""
 	m.doneCount, m.failed, m.sumIn, m.sumOut = 0, 0, 0, 0
-	m.totalJobs = len(targets)
+	m.totalJobs = len(jobs)
 
-	cmds := make([]tea.Cmd, 0, len(targets))
-	for _, idx := range targets {
-		src := m.files[idx].path
-		srcDir := filepath.Dir(src)
-		m.files[idx].status = "Converting..."
-		i := idx
-
+	cmds := make([]tea.Cmd, 0, len(jobs))
+	for _, j := range jobs {
+		j := j
+		out := m.outDirFor(j.path)
 		cmds = append(cmds, func() tea.Msg {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			res, err := converter.ConvertFile(src, srcDir, preset)
-			return convertDoneMsg{index: i, result: res, err: err}
+			res, err := converter.ConvertFile(j.path, out, preset)
+			return convertDoneMsg{index: j.idx, result: res, err: err}
 		})
 	}
 
@@ -404,7 +507,12 @@ func (m Model) View() string {
 				if f.isParent {
 					label = ".."
 				}
-				line = dirStyle.Render("[DIR] " + label)
+
+				check := "[ ]"
+				if f.selected {
+					check = "[x]"
+				}
+				line = dirStyle.Render(check + "[DIR] " + label)
 			} else {
 				check := "[ ]"
 				if f.selected {
