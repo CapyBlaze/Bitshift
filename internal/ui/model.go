@@ -15,7 +15,7 @@ import (
 type fileItem struct {
 	path     string
 	name     string
-	isDir	 bool
+	isDir    bool
 	isParent bool
 	selected bool
 	status   string
@@ -28,23 +28,25 @@ type convertDoneMsg struct {
 }
 
 type Model struct {
-	dir 		string
-	files 		[]fileItem
-	cursor 		int
-	presets 	[]converter.Preset
-	presetIdx 	int
-	converting 	bool
-	doneCount 	int
-	totalJobs 	int
-	quitting 	bool
-	errMsg 		string
-	offset 		int
-	height 		int
+	dir        string
+	files      []fileItem
+	cursor     int
+	presets    []converter.Preset
+	presetIdx  int
+	converting bool
+	doneCount  int
+	totalJobs  int
+	quitting   bool
+	errMsg     string
+	offset     int
+	height     int
+	preview    map[string]string
 }
 
 func NewModel(startDir string) Model {
 	m := Model{
 		presets: converter.DefaultPresets,
+		preview: map[string]string{},
 	}
 	m.loadDir(startDir)
 	return m
@@ -60,7 +62,7 @@ func truncateName(name string, maxLen int) string {
 		return "..."
 	}
 
-	return string(r[:maxLen - 3]) + "..."
+	return string(r[:maxLen-3]) + "..."
 }
 
 func (m *Model) loadDir(dir string) {
@@ -81,11 +83,11 @@ func (m *Model) loadDir(dir string) {
 	parent := filepath.Dir(absDir)
 	if parent != absDir {
 		dirs = append(dirs, fileItem{
-			path: 	  parent, 
-			name: 	  "..",
-			isDir: 	  true,
+			path:     parent,
+			name:     "..",
+			isDir:    true,
 			isParent: true,
-			status:   "parent", 
+			status:   "parent",
 		})
 	}
 
@@ -106,8 +108,8 @@ func (m *Model) loadDir(dir string) {
 
 		} else if converter.IsSupportedImage(fullPath) {
 			imgs = append(imgs, fileItem{
-				path: 	fullPath,
-				name: 	name,
+				path:   fullPath,
+				name:   name,
 				status: "image",
 			})
 		}
@@ -133,6 +135,7 @@ func (m *Model) loadDir(dir string) {
 	m.files = append(dirs, imgs...)
 	m.cursor = 0
 	m.errMsg = ""
+	m.offset = 0
 }
 
 func (m Model) visibleRows() int {
@@ -152,13 +155,12 @@ func (m *Model) syncScroll() {
 	if len(m.files) == 0 {
 		m.offset = 0
 		m.cursor = 0
-		m.syncScroll()
 		return
 	}
 
 	if m.cursor < m.offset {
 		m.offset = m.cursor
-	} else if m.cursor >= m.offset + vis {
+	} else if m.cursor >= m.offset+vis {
 		m.offset = m.cursor - vis + 1
 	}
 
@@ -192,7 +194,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.syncScroll()
 			}
 		case "down", "j":
-			if !m.converting && m.cursor < len(m.files) - 1 {
+			if !m.converting && m.cursor < len(m.files)-1 {
 				m.cursor++
 				m.syncScroll()
 			}
@@ -211,26 +213,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		case "a":
-			if !m.converting && len(m.files) > 0 {
-				allSelected := true
-				hasImg := false
-
+			if !m.converting {
+				all, any := true, false
 				for _, f := range m.files {
-					if !f.isDir {
+					if f.isDir {
 						continue
 					}
 
-					hasImg = true
+					any = true
 					if !f.selected {
-						allSelected = false
+						all = false
 						break
 					}
 				}
 
-				if hasImg {
+				if any {
 					for i := range m.files {
 						if !m.files[i].isDir {
-							m.files[i].selected = !allSelected
+							m.files[i].selected = !all
 						}
 					}
 				}
@@ -322,9 +322,7 @@ func (m Model) View() string {
 
 	var listBuilder strings.Builder
 
-	if m.errMsg != "" {
-		listBuilder.WriteString(m.errMsg)
-	} else if len(m.files) == 0 {
+	if len(m.files) == 0 {
 		listBuilder.WriteString("Folder is empty or no images were found")
 	} else {
 		vis := m.visibleRows()
@@ -340,7 +338,7 @@ func (m Model) View() string {
 		}
 
 		if start > 0 {
-			listBuilder.WriteString(fmt.Sprintf("... (showing %d-%d of %d)", start, end, len(m.files)))
+			listBuilder.WriteString(fmt.Sprintf("... (showing %d-%d of %d)\n", start, end, len(m.files)))
 		}
 
 		for i := start; i < end; i++ {
@@ -372,14 +370,14 @@ func (m Model) View() string {
 		}
 
 		if end < len(m.files) {
-			listBuilder.WriteString(fmt.Sprintf("... (showing %d-%d of %d)", start + 1, end, len(m.files)))
+			listBuilder.WriteString(fmt.Sprintf("... (showing %d-%d of %d)", start+1, end, len(m.files)))
 		}
 	}
 
 	footer := "\n[j/k] Move  [space] Select  [a] Select All  [tab/shift+tab] Change Preset  [enter] Convert  [q] Quit\n"
 
 	maxBoxH := m.visibleRows() + 4
-	if m.height > 0 && m.height - 4 > 6 {
+	if m.height > 0 && m.height-4 > 6 {
 		maxBoxH = m.height - 4
 	}
 	left := boxStyle.
@@ -399,7 +397,15 @@ func (m Model) View() string {
 
 	previewContent := "Select an image to preview"
 	if len(m.files) > 0 && !m.files[m.cursor].isDir {
-		previewContent = renderPreview(m.files[m.cursor].path, 28, previewRows)
+		path := m.files[m.cursor].path
+		key := fmt.Sprintf("%s|%d", path, previewRows)
+		pv, ok := m.preview[key]
+
+		if !ok {
+			pv = renderPreview(path, 28, previewRows)
+			m.preview[key] = pv
+		}
+		previewContent = pv
 	}
 
 	right := boxStyle.
@@ -408,5 +414,12 @@ func (m Model) View() string {
 		Render(previewContent)
 
 	body := lipgloss.JoinHorizontal(lipgloss.Top, left, " ", right)
-	return header + "\n" + body + footer
+
+	errLine := ""
+	if m.errMsg != "" {
+		errLine = "\n" + lipgloss.NewStyle().
+			Foreground(lipgloss.Color("196")).
+			Render(m.errMsg)
+	}
+	return header + "\n" + body + errLine + footer
 }

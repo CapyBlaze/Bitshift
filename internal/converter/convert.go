@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"image/gif"
 	"image/jpeg"
 	"image/png"
@@ -24,37 +25,36 @@ const (
 )
 
 type Preset struct {
-	Name 	string
-	Format 	Format
+	Name    string
+	Format  Format
 	Quality int
-	Sizes 	[]int
+	Sizes   []int
 }
 
-var DefaultPresets = []Preset {
+var DefaultPresets = []Preset{
 	{
-		Name: "JPG Web (85%)",
-		Format: FormatJPG,
+		Name:    "JPG Web (85%)",
+		Format:  FormatJPG,
 		Quality: 85,
 	},
 	{
-		Name: "PNG Lossless",
+		Name:   "PNG Lossless",
 		Format: FormatPNG,
 	},
 	{
-		Name: "Favicon ICO",
+		Name:   "Favicon ICO",
 		Format: FormatICO,
-		Sizes: []int{16, 32, 48, 64, 128, 256},
+		Sizes:  []int{16, 32, 48, 64, 128, 256},
 	},
 }
 
 type Result struct {
-	InputPath  	string
-	OutputPath 	string
-	InputBytes 	int64
+	InputPath   string
+	OutputPath  string
+	InputBytes  int64
 	OutputBytes int64
-	DeltaPct 	float64
+	DeltaPct    float64
 }
-
 
 func IsSupportedImage(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
@@ -96,7 +96,7 @@ func ConvertFile(srcPath, outDir string, preset Preset) (Result, error) {
 	ext := string(preset.Format)
 
 	outputBase := base
-	if strings.EqualFold(filepath.Ext(srcPath), "." + ext) {
+	if strings.EqualFold(filepath.Ext(srcPath), "."+ext) {
 		outputBase = base + "_converted"
 	}
 
@@ -112,7 +112,7 @@ func ConvertFile(srcPath, outDir string, preset Preset) (Result, error) {
 		if q <= 0 || q > 100 {
 			q = 85
 		}
-		err = jpeg.Encode(out, img, &jpeg.Options{Quality: q})
+		err = jpeg.Encode(out, flattenOnWhite(img), &jpeg.Options{Quality: q})
 	case FormatPNG:
 		enc := png.Encoder{CompressionLevel: png.DefaultCompression}
 		err = enc.Encode(out, img)
@@ -154,10 +154,48 @@ func ConvertFile(srcPath, outDir string, preset Preset) (Result, error) {
 	return res, nil
 }
 
+func flattenOnWhite(src image.Image) image.Image {
+	b := src.Bounds()
+	dst := image.NewRGBA(b)
+	draw.Draw(dst, b, image.NewUniform(color.White), image.Point{}, draw.Src)
+	draw.Draw(dst, b, src, b.Min, draw.Over)
+	return dst
+}
+
 func resizeSquare(src image.Image, size int) *image.RGBA {
 	dst := image.NewRGBA(image.Rect(0, 0, size, size))
-	draw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Over, nil)
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+
+	var r image.Rectangle
+	if w > h {
+		nh := max(1, size*h/w)
+		y := (size - nh) / 2
+		r = image.Rect(0, y, size, y+nh)
+	} else {
+		nw := max(1, size*w/h)
+		x := (size - nw) / 2
+		r = image.Rect(x, 0, x+nw, size)
+	}
+
+	draw.CatmullRom.Scale(dst, r, src, b, draw.Over, nil)
 	return dst
+}
+
+func FormatBytes(n int64) string {
+	size := float64(n)
+	units := []string{"o", "Ko", "Mo", "Go", "To"}
+	i := 0
+	for size >= 1024 && i < len(units)-1 {
+		size /= 1024
+		i++
+	}
+
+	if i == 0 {
+		return fmt.Sprintf("%d %s", int(size), units[i])
+	}
+
+	return fmt.Sprintf("%.2f %s", size, units[i])
 }
 
 func baseNameWithoutExt(path string) string {

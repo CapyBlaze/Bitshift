@@ -7,6 +7,8 @@ import (
 
 	"github.com/CapyBlaze/Bitshift/internal/ui"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 )
 
 func defaultStartDir() string {
@@ -33,9 +35,11 @@ func defaultStartDir() string {
 
 func main() {
 	startDir := defaultStartDir()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+
 	p := tea.NewProgram(ui.NewModel(startDir))
 	if _, err := p.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error running program: %v\n", err)
 		os.Exit(1)
-	} 
+	}
 }
