@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/disintegration/imaging"
 	"github.com/sergeymakinen/go-ico"
 	"golang.org/x/image/draw"
 )
@@ -25,23 +26,53 @@ const (
 )
 
 type Preset struct {
+	Key     string
 	Name    string
 	Format  Format
 	Quality int
 	Sizes   []int
+	MaxDim  int
+}
+
+func (p Preset) HasQuality() bool {
+	return p.Format == FormatJPG
 }
 
 var DefaultPresets = []Preset{
 	{
-		Name:    "JPG Web (85%)",
+		Key: 	 "web",
+		Name:    "JPG Web",
 		Format:  FormatJPG,
 		Quality: 85,
 	},
 	{
-		Name:   "PNG Lossless",
-		Format: FormatPNG,
+		Key: 	 "1920",
+		Name:    "JPG 1920px",
+		Format:  FormatJPG,
+		Quality: 80,
+		MaxDim:  1920,
 	},
 	{
+		Key: 	 "thumb",
+		Name:    "Miniature 256px",
+		Format:  FormatJPG,
+		Quality: 75,
+		MaxDim:  256,
+	},
+	{
+		Key: "png",
+		Name:   "PNG Lossless",
+		Format: FormatPNG,
+		MaxDim: 1080,
+	},
+	{
+		Key:    "png1080",
+		Name:   "PNG 1080px",
+		Format: FormatPNG,
+		MaxDim: 1080,
+	},
+	{
+		Key:    "ico",
 		Name:   "Favicon ICO",
 		Format: FormatICO,
 		Sizes:  []int{16, 32, 48, 64, 128, 256},
@@ -86,9 +117,13 @@ func ConvertFile(srcPath, outDir string, preset Preset) (Result, error) {
 	}
 	defer in.Close()
 
-	img, _, err := image.Decode(in)
+	img, err := image.Decode(in, imaging.AutoOrientation(true))
 	if err != nil {
 		return res, fmt.Errorf("failed to decode image: %w", err)
+	}
+
+	if preset.MaxDim > 0 {
+		img = imaging.Fit(img, preset.MaxDim, preset.MaxDim, imaging.Lanczos)
 	}
 
 	srcDir := filepath.Dir(srcPath)

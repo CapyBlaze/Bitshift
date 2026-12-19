@@ -50,6 +50,7 @@ type Model struct {
 	sumOut     int64
 	failed	   int
 	summary    string
+	quality    int
 }
 
 func NewModel(startDir string) Model {
@@ -59,6 +60,7 @@ func NewModel(startDir string) Model {
 		progress: progress.New(progress.WithDefaultGradient(), progress.WithWidth(40)),
 	}
 	m.loadDir(startDir)
+	m.quality = m.presets[0].Quality
 	return m
 }
 
@@ -73,6 +75,29 @@ func truncateName(name string, maxLen int) string {
 	}
 
 	return string(r[:maxLen-3]) + "..."
+}
+
+func (m Model) currentPreset() converter.Preset {
+	p := m.presets[m.presetIdx]
+	if p.HasQuality() && m.quality > 0 {
+		p.Quality = m.quality
+	}
+
+	return p
+}
+
+func (m *Model) shiftPreset(d int) {
+	n := len(m.presets)
+	m.presetIdx = (m.presetIdx + d + n) % n
+	m.quality = m.presets[m.presetIdx].Quality
+}
+
+func (m *Model) adjustQuality(d int) {
+	if m.converting || !m.currentPreset().HasQuality() {
+		return
+	}
+
+	m.quality = min(100, max(5, m.quality + d))
 }
 
 func (m *Model) loadDir(dir string) {
@@ -253,6 +278,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if !m.converting && len(m.presets) > 0 {
 				m.presetIdx = (m.presetIdx - 1 + len(m.presets)) % len(m.presets)
 			}
+		case "+", "=":
+			m.adjustQuality(5)
+		case "-":
+			m.adjustQuality(-5)
 		case "enter":
 			if !m.converting && len(m.files) > 0 {
 				cur := m.files[m.cursor]
@@ -295,7 +324,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) startConversion() tea.Cmd {
-	preset := m.presets[m.presetIdx]
+	preset := m.currentPreset()
 
 	var targets []int
 	for i, f := range m.files {
@@ -343,8 +372,8 @@ func (m Model) View() string {
 	boxStyle := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
 	activeStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("212")).Bold(true)
 
-	preset := m.presets[m.presetIdx]
-	header := titleStyle.Render("BITSHIFT") + fmt.Sprintf(" - %s | Preset: %s", m.dir, preset.Name)
+	preset := m.currentPreset()
+	header := titleStyle.Render("BITSHIFT") + fmt.Sprintf(" - %s | Preset: %s, Quality: %d", m.dir, preset.Name, m.quality)
 
 	var listBuilder strings.Builder
 
