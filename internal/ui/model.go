@@ -23,12 +23,24 @@ type fileItem struct {
 	isParent bool
 	selected bool
 	status   string
+	size     int64
 }
 
 type convertDoneMsg struct {
 	index  int
 	result converter.Result
 	err    error
+}
+
+type estimateMsg struct {
+	key   string
+	bytes int64
+	after string
+}
+
+type job struct {
+	path string
+	idx  int
 }
 
 type Model struct {
@@ -45,26 +57,32 @@ type Model struct {
 	offset     int
 	height     int
 	preview    map[string]string
+	estimates  map[string]int64
+	afters     map[string]string
 	progress   progress.Model
-	sumIn 	   int64
+	sumIn      int64
 	sumOut     int64
-	failed	   int
+	failed     int
 	summary    string
 	quality    int
 	outSub     bool
-	afeters    map[string]string
 	showAfter  bool
-	showHelp   bool 
+	showHelp   bool
 }
 
-type estimateMsg struct {
-	key   string
-	bytes int64
-}
+func NewModel(startDir string) Model {
+	m := Model{
+		presets:   converter.DefaultPresets,
+		preview:   map[string]string{},
+		estimates: map[string]int64{},
+		afters:    map[string]string{},
+		progress:  progress.New(progress.WithDefaultGradient(), progress.WithWidth(40)),
+	}
 
-type job struct {
-	path string
-	idx  int
+	m.loadDir(startDir)
+	m.quality = m.presets[0].Quality
+
+	return m
 }
 
 func (m Model) previewRows() int {
@@ -73,7 +91,7 @@ func (m Model) previewRows() int {
 		boxH = 12
 	}
 
-	return max(4, (boxH - 4) / 2)
+	return max(4, (boxH-4)/2)
 }
 
 func (m Model) outDirFor(src string) string {
@@ -87,7 +105,7 @@ func (m Model) outDirFor(src string) string {
 
 func (m Model) estimateKey(path string) string {
 	p := m.currentPreset()
-	return fmt.Sprintf("%s|%s|%d|%d", path, p.Format, p.Quality, p.MaxDim)
+	return fmt.Sprintf("%s|%s|%d|%d|%d", path, p.Format, p.Quality, p.MaxDim, m.previewRows())
 }
 
 func (m *Model) requestEstimate() tea.Cmd {
@@ -97,20 +115,29 @@ func (m *Model) requestEstimate() tea.Cmd {
 
 	path := m.files[m.cursor].path
 	key := m.estimateKey(path)
-	if _, ok := m.preview[key]; ok {
+	if _, ok := m.estimates[key]; ok {
 		return nil
 	}
 
 	m.estimates[key] = -1
 	p := m.currentPreset()
+	rows := m.previewRows()
 
 	return func() tea.Msg {
-		n, err := converter.Estimate(path, p)
+		sem <- struct{}{}
+		defer func() { <-sem }()
+
+		n, img, err := converter.Simulate(path, p)
 		if err != nil {
-			n = -2
+			return estimateMsg{key: key, bytes: -2}
 		}
 
-		return estimateMsg{key: key, bytes: n}
+		after := ""
+		if img != nil {
+			after = renderImage(img, 28, rows)
+		}
+
+		return estimateMsg{key: key, bytes: n, after: after}
 	}
 }
 
@@ -126,21 +153,10 @@ func (m Model) estimateLine(f fileItem) string {
 
 	d := 0.0
 	if f.size > 0 {
-		d = float64(est - f.size) / float64(f.size) * 100
+		d = float64(est-f.size) / float64(f.size) * 100
 	}
 
 	return fmt.Sprintf("Output: %s (%+.0f%%)", converter.FormatBytes(est), d)
-}
-
-func NewModel(startDir string) Model {
-	m := Model{
-		presets: converter.DefaultPresets,
-		preview: map[string]string{},
-		progress: progress.New(progress.WithDefaultGradient(), progress.WithWidth(40)),
-	}
-	m.loadDir(startDir)
-	m.quality = m.presets[0].Quality
-	return m
 }
 
 func truncateName(name string, maxLen int) string {
@@ -176,7 +192,7 @@ func (m *Model) adjustQuality(d int) {
 		return
 	}
 
-	m.quality = min(100, max(5, m.quality + d))
+	m.quality = min(100, max(5, m.quality+d))
 }
 
 func (m *Model) loadDir(dir string) {
@@ -219,11 +235,16 @@ func (m *Model) loadDir(dir string) {
 				isDir:  true,
 				status: "directory",
 			})
-
 		} else if converter.IsSupportedImage(fullPath) {
+			var size int64
+			if info, err := entry.Info(); err == nil {
+				size = info.Size()
+			}
+
 			imgs = append(imgs, fileItem{
 				path:   fullPath,
 				name:   name,
+				size:   size,
 				status: "image",
 			})
 		}
@@ -261,6 +282,7 @@ func (m Model) visibleRows() int {
 	if rows < 3 {
 		return 3
 	}
+
 	return rows
 }
 
@@ -274,7 +296,7 @@ func (m *Model) syncScroll() {
 
 	if m.cursor < m.offset {
 		m.offset = m.cursor
-	} else if m.cursor >= m.offset+vis {
+	} else if m.cursor >= m.offset + vis {
 		m.offset = m.cursor - vis + 1
 	}
 
@@ -289,7 +311,7 @@ func (m *Model) syncScroll() {
 }
 
 func (m Model) Init() tea.Cmd {
-	return nil
+	return m.requestEstimate()
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -297,11 +319,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.height = msg.Height
 		m.syncScroll()
+
 	case tea.KeyMsg:
+		if m.showHelp && msg.String() != "ctrl+c" && msg.String() != "q" {
+			m.showHelp = false
+			return m, nil
+		}
+
 		switch msg.String() {
 		case "ctrl+c", "q":
 			m.quitting = true
 			return m, tea.Quit
+		case "?":
+			m.showHelp = true
+		case "v":
+			m.showAfter = !m.showAfter
 		case "up", "k":
 			if !m.converting && m.cursor > 0 {
 				m.cursor--
@@ -328,20 +360,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "a":
 			if !m.converting {
-				all, any := true, false
+				all, hasAny := true, false
 				for _, f := range m.files {
 					if f.isDir {
 						continue
 					}
 
-					any = true
+					hasAny = true
 					if !f.selected {
 						all = false
 						break
 					}
 				}
 
-				if any {
+				if hasAny {
 					for i := range m.files {
 						if !m.files[i].isDir {
 							m.files[i].selected = !all
@@ -355,22 +387,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "tab", "right", "l":
 			if !m.converting && len(m.presets) > 0 {
-				m.presetIdx = (m.presetIdx + 1) % len(m.presets)
+				m.shiftPreset(1)
 			}
 		case "shift+tab", "left", "h":
 			if !m.converting && len(m.presets) > 0 {
-				m.presetIdx = (m.presetIdx - 1 + len(m.presets)) % len(m.presets)
+				m.shiftPreset(-1)
 			}
 		case "+", "=":
 			m.adjustQuality(5)
-		case "-":
+		case "-", "_":
 			m.adjustQuality(-5)
 		case "enter":
 			if !m.converting && len(m.files) > 0 {
 				cur := m.files[m.cursor]
 				if cur.isDir {
 					m.loadDir(cur.path)
-					return m, nil
+					return m, m.requestEstimate()
 				}
 
 				return m, m.startConversion()
@@ -399,11 +431,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			pct := 0.0
 
 			if m.sumIn > 0 {
-				pct = float64(m.sumOut - m.sumIn) / float64(m.sumIn) * 100
+				pct = float64(m.sumOut-m.sumIn) / float64(m.sumIn) * 100
 			}
 
-			m.summary = fmt.Sprintf("%d converted, %d failed: %s -> %s (%+.0f%%)", 
-				m.doneCount - m.failed, m.failed, 
+			m.summary = fmt.Sprintf("%d converted, %d failed: %s -> %s (%+.0f%%)",
+				m.doneCount-m.failed, m.failed,
 				converter.FormatBytes(m.sumIn), converter.FormatBytes(m.sumOut), pct)
 
 			for i := range m.files {
@@ -412,8 +444,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		}
+
 	case estimateMsg:
 		m.estimates[msg.key] = msg.bytes
+		if msg.after != "" {
+			m.afters[msg.key] = msg.after
+		}
 	}
 
 	return m, m.requestEstimate()
@@ -431,13 +467,12 @@ func (m *Model) startConversion() tea.Cmd {
 		m.files[i].status = "Converting..."
 		if f.isDir {
 			for _, p := range converter.CollectImages(f.path, true) {
-				jobs = append(jobs, job{p, -1})
+				jobs = append(jobs, job{path: p, idx: -1})
 			}
 		} else {
-			jobs = append(jobs, job{f.path, i})
+			jobs = append(jobs, job{path: f.path, idx: i})
 		}
 	}
-
 
 	if len(jobs) == 0 {
 		m.errMsg = "No files selected for conversion"
@@ -465,9 +500,34 @@ func (m *Model) startConversion() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+func (m Model) helpView() string {
+	titleStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("86"))
+	boxStyle := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
+
+	text := strings.Join([]string{
+		"j / k, up / down     Move",
+		"space                Select / unselect (files and folders)",
+		"a                    Select / unselect all files",
+		"enter                Open folder / Convert selection",
+		"backspace, b         Parent folder",
+		"tab / shift+tab      Change preset",
+		"+ / -                Change quality (JPG, WebP)",
+		"o                    Output: same folder / bitshift_out/",
+		"v                    Preview: original / after conversion",
+		"?                    Toggle this help",
+		"q, ctrl+c            Quit",
+	}, "\n")
+
+	return titleStyle.Render("BITSHIFT - Help") + "\n\n" + boxStyle.Render(text) + "\n\nPress any key to close\n"
+}
+
 func (m Model) View() string {
 	if m.quitting {
 		return ""
+	}
+
+	if m.showHelp {
+		return m.helpView()
 	}
 
 	titleStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("86"))
@@ -476,7 +536,16 @@ func (m Model) View() string {
 	activeStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("212")).Bold(true)
 
 	preset := m.currentPreset()
-	header := titleStyle.Render("BITSHIFT") + fmt.Sprintf(" - %s | Preset: %s, Quality: %d", m.dir, preset.Name, m.quality)
+	header := titleStyle.Render("BITSHIFT") + fmt.Sprintf(" - %s | Preset: %s", m.dir, preset.Name)
+	if preset.HasQuality() {
+		header += fmt.Sprintf(" | Quality: %d", preset.Quality)
+	}
+
+	if m.outSub {
+		header += " | Out: " + converter.OutSubDir + "/"
+	} else {
+		header += " | Out: same folder"
+	}
 
 	var listBuilder strings.Builder
 
@@ -503,21 +572,22 @@ func (m Model) View() string {
 			f := m.files[i]
 			var line string
 			if f.isDir {
-				label := f.name + "/"
 				if f.isParent {
-					label = ".."
-				}
+					line = dirStyle.Render("[DIR] ..")
+				} else {
+					check := "[ ]"
+					if f.selected {
+						check = "[x]"
+					}
 
-				check := "[ ]"
-				if f.selected {
-					check = "[x]"
+					line = dirStyle.Render(check + " [DIR] " + truncateName(f.name, 26) + "/")
 				}
-				line = dirStyle.Render(check + "[DIR] " + label)
 			} else {
 				check := "[ ]"
 				if f.selected {
 					check = "[x]"
 				}
+
 				line = fmt.Sprintf("%s %s (%s)", check, truncateName(f.name, 26), f.status)
 			}
 
@@ -537,12 +607,13 @@ func (m Model) View() string {
 		}
 	}
 
-	footer := "\n[j/k] Move  [space] Select  [a] Select All  [tab/shift+tab] Change Preset  [enter] Convert  [q] Quit\n"
+	footer := "\n[?] Help  [space] Select  [tab] Preset  [+/-] Quality  [v] Before/After  [enter] Convert  [q] Quit\n"
 
 	maxBoxH := m.visibleRows() + 4
 	if m.height > 0 && m.height-4 > 6 {
 		maxBoxH = m.height - 4
 	}
+
 	left := boxStyle.
 		Width(48).
 		MaxHeight(maxBoxH).
@@ -553,22 +624,34 @@ func (m Model) View() string {
 		boxH = 12
 	}
 
-	previewRows := (boxH - 4) / 2
-	if previewRows < 4 {
-		previewRows = 4
-	}
+	rows := m.previewRows()
 
 	previewContent := "Select an image to preview"
 	if len(m.files) > 0 && !m.files[m.cursor].isDir {
-		path := m.files[m.cursor].path
-		key := fmt.Sprintf("%s|%d", path, previewRows)
-		pv, ok := m.preview[key]
+		f := m.files[m.cursor]
 
-		if !ok {
-			pv = renderPreview(path, 28, previewRows)
-			m.preview[key] = pv
+		var pv string
+		if m.showAfter {
+			key := m.estimateKey(f.path)
+			if a, ok := m.afters[key]; ok {
+				pv = "AFTER (simulation)\n\n" + a
+			} else if m.estimates[key] == -2 {
+				pv = "AFTER (simulation)\n\nNot available"
+			} else {
+				pv = "AFTER (simulation)\n\nComputing..."
+			}
+		} else {
+			key := fmt.Sprintf("%s|%d", f.path, rows)
+			cached, ok := m.preview[key]
+			if !ok {
+				cached = renderPreview(f.path, 28, rows)
+				m.preview[key] = cached
+			}
+
+			pv = cached
 		}
-		previewContent = pv
+
+		previewContent = pv + "\n\n" + m.estimateLine(f)
 	}
 
 	right := boxStyle.
@@ -587,10 +670,11 @@ func (m Model) View() string {
 
 	status := ""
 	if m.converting {
-		status = "\n" + m.progress.ViewAs(float64(m.doneCount) / float64(m.totalJobs)) +
+		status = "\n" + m.progress.ViewAs(float64(m.doneCount)/float64(m.totalJobs)) +
 			fmt.Sprintf(" %d/%d", m.doneCount, m.totalJobs)
 	} else if m.summary != "" {
-		status = "\n" + activeStyle.Render(m.summary)		
+		status = "\n" + activeStyle.Render(m.summary)
 	}
+
 	return header + "\n" + body + errLine + status + footer
 }

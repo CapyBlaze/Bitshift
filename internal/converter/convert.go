@@ -35,6 +35,8 @@ const (
 	FormatGIF  Format = "gif"
 )
 
+const OutSubDir = "bitshift_out"
+
 type Preset struct {
 	Key     string
 	Name    string
@@ -73,7 +75,6 @@ var DefaultPresets = []Preset{
 		Key: "png",
 		Name:   "PNG Lossless",
 		Format: FormatPNG,
-		MaxDim: 1080,
 	},
 	{
 		Key:    "png1080",
@@ -154,7 +155,7 @@ func load(srcPath string, p Preset) (image.Image, error) {
 	}
 	defer in.Close()
 
-	img, err := image.Decode(in, imaging.AutoOrientation(true))
+	img, err := imaging.Decode(in, imaging.AutoOrientation(true))
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode image: %w", err)
 	}
@@ -206,15 +207,6 @@ func encode(w io.Writer, img image.Image, p Preset) error {
 	}
 }
 
-type countWriter struct {
-	n int64
-}
-
-func (c *countWriter) Write(b []byte) (int, error) {
-	c.n += int64(len(b))
-	return len(b), nil
-}
-
 func Simulate(srcPath string, p Preset) (int64, image.Image, error) {
 	img, err := load(srcPath, p)
 	if err != nil {
@@ -226,8 +218,12 @@ func Simulate(srcPath string, p Preset) (int64, image.Image, error) {
 		return 0, nil, err
 	}
 
-	after, _, err := image.Decode(bytes.NewReader(buf.Bytes()))
-	return int64(buf.Len()), after, err
+	after, _, derr := image.Decode(bytes.NewReader(buf.Bytes()))
+	if derr != nil {
+		return int64(buf.Len()), nil, nil
+	}
+
+	return int64(buf.Len()), after, nil
 }
 
 func IsSupportedImage(path string) bool {
@@ -240,19 +236,6 @@ func IsSupportedImage(path string) bool {
 }
 
 func ConvertFile(srcPath, outDir string, preset Preset) (Result, error) {
-	const OutSubDir = "bitshift_out"
-
-	srcDir := filepath.Dir(srcPath)
-	outputBase := base
-	if outDir == srcDir && strings.EqualFold(filepath.Ext(srcPath), "." + ext) {
-		outputBase = base + "_converted"
-	}
-
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		return res, err
-	}
-	outPath := nextAvailablePath(outDir, outputBase, ext)
-
 	var res Result
 	res.InputPath = srcPath
 
@@ -267,21 +250,9 @@ func ConvertFile(srcPath, outDir string, preset Preset) (Result, error) {
 
 	res.InputBytes = info.Size()
 
-	in, err := os.Open(srcPath)
+	img, err := load(srcPath, preset)
 	if err != nil {
 		return res, err
-	}
-	defer in.Close()
-
-	img, err := load(srcPath, preset)
-
-	img, err := image.Decode(in, imaging.AutoOrientation(true))
-	if err != nil {
-		return res, fmt.Errorf("failed to decode image: %w", err)
-	}
-
-	if preset.MaxDim > 0 {
-		img = imaging.Fit(img, preset.MaxDim, preset.MaxDim, imaging.Lanczos)
 	}
 
 	srcDir := filepath.Dir(srcPath)
@@ -289,40 +260,21 @@ func ConvertFile(srcPath, outDir string, preset Preset) (Result, error) {
 	ext := string(preset.Format)
 
 	outputBase := base
-	if strings.EqualFold(filepath.Ext(srcPath), "."+ext) {
+	if outDir == srcDir && strings.EqualFold(filepath.Ext(srcPath), "."+ext) {
 		outputBase = base + "_converted"
 	}
 
-	outPath := nextAvailablePath(srcDir, outputBase, ext)
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return res, fmt.Errorf("failed to create output folder: %w", err)
+	}
+
+	outPath := nextAvailablePath(outDir, outputBase, ext)
 	out, err := os.Create(outPath)
 	if err != nil {
 		return res, fmt.Errorf("failed to create output file: %w", err)
 	}
 
-	switch preset.Format {
-	case FormatJPG:
-		q := preset.Quality
-		if q <= 0 || q > 100 {
-			q = 85
-		}
-		err = jpeg.Encode(out, flattenOnWhite(img), &jpeg.Options{Quality: q})
-	case FormatPNG:
-		enc := png.Encoder{CompressionLevel: png.DefaultCompression}
-		err = enc.Encode(out, img)
-	case FormatICO:
-		sizes := preset.Sizes
-		if len(sizes) == 0 {
-			sizes = []int{16, 32, 48, 64, 128, 256}
-		}
-		frames := make([]image.Image, 0, len(sizes))
-		for _, size := range sizes {
-			frames = append(frames, resizeSquare(img, size))
-		}
-		err = ico.EncodeAll(out, frames)
-	default:
-		err = fmt.Errorf("unsupported output format: %s", preset.Format)
-	}
-
+	err = encode(out, img, preset)
 	closeErr := out.Close()
 	if err != nil {
 		_ = os.Remove(outPath)
@@ -362,13 +314,13 @@ func resizeSquare(src image.Image, size int) *image.RGBA {
 
 	var r image.Rectangle
 	if w > h {
-		nh := max(1, size*h/w)
+		nh := max(1, size * h / w)
 		y := (size - nh) / 2
 		r = image.Rect(0, y, size, y+nh)
 	} else {
-		nw := max(1, size*w/h)
+		nw := max(1, size * w/ h)
 		x := (size - nw) / 2
-		r = image.Rect(x, 0, x+nw, size)
+		r = image.Rect(x, 0, x + nw, size)
 	}
 
 	draw.CatmullRom.Scale(dst, r, src, b, draw.Over, nil)

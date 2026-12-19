@@ -5,29 +5,26 @@ import (
 	"image"
 	"image/color"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/CapyBlaze/Bitshift/internal/converter"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/disintegration/imaging"
 	"golang.org/x/image/draw"
 )
 
 func renderPreview(path string, width, height int) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return fmt.Sprintf("Error opening file: %v", err)
-	}
-	defer f.Close()
-
-	img, format, err := image.Decode(f)
+	img, err := imaging.Open(path, imaging.AutoOrientation(true))
 	if err != nil {
 		return fmt.Sprintf("Error decoding image: %v", err)
 	}
 
 	bounds := img.Bounds()
+	format := strings.ToUpper(strings.TrimPrefix(filepath.Ext(path), "."))
 
-	info := fmt.Sprintf("Format: %s\nFile Size: %s\nOriginal Size: %dx%d\n\n", 
-		strings.ToUpper(format), humanSize(path), bounds.Dx(), bounds.Dy())
+	info := fmt.Sprintf("Format: %s\nFile Size: %s\nOriginal Size: %dx%d\n\n",
+		format, humanSize(path), bounds.Dx(), bounds.Dy())
 
 	return info + renderImage(img, width, height)
 }
@@ -45,7 +42,6 @@ func renderImage(img image.Image, width, height int) string {
 	}
 
 	var builder strings.Builder
-	builder.WriteString(info)
 
 	dst := image.NewRGBA(image.Rect(0, 0, targetW, targetH))
 	draw.CatmullRom.Scale(dst, dst.Bounds(), img, bounds, draw.Over, nil)
