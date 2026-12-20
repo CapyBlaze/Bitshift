@@ -9,4 +9,8 @@ var (
 	errStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
 	boxStyle    = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
 	helpStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
+
+	keyStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("212")).Bold(true)
+	descStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("250"))
+	helpKeyCol = keyStyle.Width(14)
 )

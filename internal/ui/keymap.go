@@ -29,7 +29,7 @@ func newKeyMap() KeyMap {
 		Up:          key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "up")),
 		Down:        key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "down")),
 		Parent:      key.NewBinding(key.WithKeys("backspace", "b"), key.WithHelp("bksp", "parent folder")),
-		Open:        key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open / convert")),
+		Open:        key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "convert")),
 		Select:      key.NewBinding(key.WithKeys(" "), key.WithHelp("space", "select")),
 		SelectAll:   key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "select all")),
 		PresetNext:  key.NewBinding(key.WithKeys("tab", "right", "l"), key.WithHelp("tab/→", "next preset")),
@@ -49,7 +49,7 @@ func newKeyMap() KeyMap {
 }
 
 func (k KeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Select, k.PresetNext, k.Open, k.Search, k.ToggleAfter, k.Help, k.Quit}
+	return []key.Binding{k.Help, k.Quit, k.Select, k.Open, k.Search, k.Sort, k.PresetNext}
 }
 
 func (k KeyMap) FullHelp() [][]key.Binding {

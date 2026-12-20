@@ -84,8 +84,9 @@ func NewModel(startDir string) Model {
 
 	m.loadDir(startDir)
 	m.quality = m.presets[0].Quality
-	m.help.Styles.ShortKey = helpStyle
-	m.help.Styles.ShortDesc = helpStyle
+	m.help.ShortSeparator = " | "
+	m.help.Styles.ShortKey = keyStyle
+	m.help.Styles.ShortDesc = descStyle
 	m.help.Styles.ShortSeparator = helpStyle
 
 	return m

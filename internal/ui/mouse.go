@@ -10,7 +10,7 @@ const (
 	listFirstRowY        = 2
 	checkboxX0           = 3
 	checkboxX1           = 5
-	wheelStep            = 3
+	wheelStep            = 1
 	doubleClickThreshold = 400 * time.Millisecond 
 )
 
