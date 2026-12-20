@@ -1,52 +1,53 @@
 package ui
 
 import (
+	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
 func (m *Model) handleKey(msg tea.KeyMsg) (tea.Cmd, bool) {
-	key := msg.String()
+	k := m.keys
 
-	if m.showHelp && msg.String() != "ctrl+c" && msg.String() != "q" {
+	if m.showHelp && !key.Matches(msg, k.Quit) {
 		m.showHelp = false
 		return nil, true
 	}
 
-	switch key {
-	case "ctrl+c", "q":
+	switch {
+	case key.Matches(msg, k.Quit):
 		m.quitting = true
 		return tea.Quit, true
-	case "?":
+	case key.Matches(msg, k.Help):
 		m.showHelp = true
-	case "v":
+	case key.Matches(msg, k.ToggleAfter):
 		m.showAfter = !m.showAfter
-	case "up", "k":
+	case key.Matches(msg, k.Up):
 		m.moveCursor(-1)
-	case "down", "j":
+	case key.Matches(msg, k.Down):
 		m.moveCursor(1)
-	case "backspace", "b":
+	case key.Matches(msg, k.Parent):
 		m.goToParent()
-	case " ":
+	case key.Matches(msg, k.Select):
 		m.toggleCurrent()
-	case "a":
+	case key.Matches(msg, k.SelectAll):
 		m.toggleAll()
-	case "o":
+	case key.Matches(msg, k.ToggleOut):
 		if !m.converting {
 			m.outSub = !m.outSub
 		}
-	case "tab", "right", "l":
+	case key.Matches(msg, k.PresetNext):
 		if !m.converting {
 			m.shiftPreset(1)
 		}
-	case "shift+tab", "left", "h":
+	case key.Matches(msg, k.PresetPrev):
 		if !m.converting {
 			m.shiftPreset(-1)
 		}
-	case "+", "=":
+	case key.Matches(msg, k.QualityUp):
 		m.adjustQuality(5)
-	case "-", "_":
+	case key.Matches(msg, k.QualityDown):
 		m.adjustQuality(-5)
-	case "enter":
+	case key.Matches(msg, k.Open):
 		return m.activate()
 	}
 

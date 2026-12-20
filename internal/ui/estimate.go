@@ -9,11 +9,12 @@ import (
 
 func (m Model) estimateKey(path string) string {
 	p := m.currentPreset()
-	return fmt.Sprintf("%s|%s|%d|%d|%d", path, p.Format, p.Quality, p.MaxDim, m.previewRows())
+	return fmt.Sprintf("%s|%s|%d|%d|%d|%d", 
+		path, p.Format, p.Quality, p.MaxDim, m.previewImgW(), m.previewRows())
 }
 
 func (m *Model) requestEstimate() tea.Cmd {
-	if m.converting || len(m.files) == 0 || m.files[m.cursor].isDir {
+	if m.converting || m.previewHidden() || len(m.files) == 0 || m.files[m.cursor].isDir {
 		return nil
 	}
 
@@ -26,6 +27,7 @@ func (m *Model) requestEstimate() tea.Cmd {
 	m.estimates[key] = -1
 	p := m.currentPreset()
 	rows := m.previewRows()
+	imgW := m.previewImgW()
 
 	return func() tea.Msg {
 		sem <- struct{}{}
@@ -38,7 +40,7 @@ func (m *Model) requestEstimate() tea.Cmd {
 
 		after := ""
 		if img != nil {
-			after = renderImage(img, 28, rows)
+			after = renderImage(img, imgW, rows)
 		}
 
 		return estimateMsg{key: key, bytes: n, after: after}

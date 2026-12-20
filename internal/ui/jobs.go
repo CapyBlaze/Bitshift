@@ -65,8 +65,9 @@ func (m *Model) handleConvertDone(msg convertDoneMsg) {
 
 	if msg.err != nil {
 		m.failed++
+		m.errMsg = msg.err.Error()
 		if msg.index >= 0 {
-			m.files[msg.index].status = "Error: " + truncateName(msg.err.Error(), 20)
+			m.files[msg.index].status = "Error"
 		}
 	} else {
 		m.sumIn += msg.result.InputBytes

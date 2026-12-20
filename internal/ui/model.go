@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/CapyBlaze/Bitshift/internal/converter"
+	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/progress"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -14,6 +15,7 @@ type Model struct {
 	files      []fileItem
 	cursor     int
 	offset     int
+	width      int
 	height     int
 	errMsg     string
 
@@ -42,6 +44,8 @@ type Model struct {
 	// Misc state
 	showHelp   bool
 	quitting   bool
+	keys       KeyMap
+	help       help.Model
 }
 
 func NewModel(startDir string) Model {
@@ -51,10 +55,15 @@ func NewModel(startDir string) Model {
 		estimates: map[string]int64{},
 		afters:    map[string]string{},
 		progress:  progress.New(progress.WithDefaultGradient(), progress.WithWidth(40)),
+		keys:      newKeyMap(),
+		help:      help.New(),
 	}
 
 	m.loadDir(startDir)
 	m.quality = m.presets[0].Quality
+	m.help.Styles.ShortKey = helpStyle
+	m.help.Styles.ShortDesc = helpStyle
+	m.help.Styles.ShortSeparator = helpStyle
 
 	return m
 }

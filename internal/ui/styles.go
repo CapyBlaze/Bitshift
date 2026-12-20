@@ -8,4 +8,5 @@ var (
 	activeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("212")).Bold(true)
 	errStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
 	boxStyle    = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
+	helpStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
 )

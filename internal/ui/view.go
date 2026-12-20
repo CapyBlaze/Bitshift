@@ -8,34 +8,41 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-const (
-	listWidth   = 48
-	previewBoxW = 34
-	footerText  = "\n[?] Help  [space] Select  [tab] Preset  [+/-] Quality  [v] Before/After  [enter] Convert  [q] Quit\n"
-)
-
 func (m Model) View() string {
 	if m.quitting {
 		return ""
+	}
+
+	if m.tooSmall() {
+		return m.tooSmallView()
 	}
 
 	if m.showHelp {
 		return m.helpView()
 	}
 
+	listW, previewW := m.layout()
+
 	left := boxStyle.
-		Width(listWidth).
+		Width(listW).
 		MaxHeight(m.listMaxHeight()).
-		Render(strings.TrimRight(m.renderList(), "\n"))
+		Render(strings.TrimRight(m.renderList(listW), "\n"))
 
-	right := boxStyle.
-		Width(previewBoxW).
-		MaxHeight(m.boxHeight() + 2).
-		Render(m.renderPreviewContent())
+	body := boxStyle.
+		Width(listW).
+		MaxHeight(m.listMaxHeight()).
+		Render(strings.TrimRight(m.renderList(listW), "\n"))
 
-	body := lipgloss.JoinHorizontal(lipgloss.Top, left, " ", right)
+	if previewW > 0 {
+		right := boxStyle.
+			Width(previewW).
+			MaxHeight(m.boxHeight() + 2).
+			Render(m.renderPreviewContent())
 	
-	return m.renderHeader() + "\n" + body + m.renderMessages() + footerText
+		body = lipgloss.JoinHorizontal(lipgloss.Top, left, " ", right)
+	}
+	
+	return m.fit(m.renderHeader()) + "\n" + body + m.renderMessages() + "\n" + m.help.View(m.keys) + "\n"
 }
 
 func (m Model) renderHeader() string {
@@ -71,7 +78,7 @@ func checkbox(selected bool) string {
 	return "[ ]"
 }
 
-func (m Model) renderList() string {
+func (m Model) renderList(listW int) string {
 	if len(m.files) == 0 {
 		return "Folder is empty or no images were found"
 	}
@@ -95,7 +102,7 @@ func (m Model) renderList() string {
 	}
 
 	for i := start; i < end; i++ {
-		line := m.renderFileLine(m.files[i])
+		line := m.renderFileLine(m.files[i], listW)
 
 		cursor := " "
 		if i == m.cursor {
@@ -115,16 +122,16 @@ func (m Model) renderList() string {
 	return builder.String()
 }
 
-func (m Model) renderFileLine(f fileItem) string {
+func (m Model) renderFileLine(f fileItem, listW int) string {
 	if f.isDir {
 		if f.isParent {
 			return dirStyle.Render("[DIR] ..")
 		}
 
-		return dirStyle.Render(checkbox(f.selected) + " [DIR] " + truncateName(f.name, 26) + "/")
+		return dirStyle.Render(checkbox(f.selected) + " [DIR] " + truncateName(f.name, max(8, listW - 15)) + "/")
 	}
 
-	return fmt.Sprintf("%s %s (%s)", checkbox(f.selected), truncateName(f.name, 26), f.status)
+	return fmt.Sprintf("%s %s (%s)", checkbox(f.selected), truncateName(f.name, max(8, listW - 23)), f.status)
 }
 
 func (m Model) renderPreviewContent() string {
@@ -138,10 +145,10 @@ func (m Model) renderPreviewContent() string {
 	if m.showAfter {
 		pv = m.renderAfter(f)
 	} else {
-		key := fmt.Sprintf("%s|%d", f.path, m.previewRows())
+		key := fmt.Sprintf("%s|%d|%d", f.path, m.previewImgW(), m.previewRows())
 		cached, ok := m.preview[key]
 		if !ok {
-			cached = renderPreview(f.path, previewWidth, m.previewRows())
+			cached = renderPreview(f.path, m.previewImgW(), m.previewRows())
 			m.preview[key] = cached
 		}
 
@@ -170,14 +177,14 @@ func (m Model) renderMessages() string {
 	out := ""
 
 	if m.errMsg != "" {
-		out += "\n" + errStyle.Render(m.errMsg)
+		out += "\n" + m.fit(errStyle.Render(m.errMsg))
 	}
 
 	if m.converting {
-		out += "\n" + m.progress.ViewAs(float64(m.doneCount) / float64(m.totalJobs)) +
-			fmt.Sprintf(" %d/%d", m.doneCount, m.totalJobs)
+		out += "\n" + m.fit(m.progress.ViewAs(float64(m.doneCount) / float64(m.totalJobs)) +
+			fmt.Sprintf(" %d/%d", m.doneCount, m.totalJobs))
 	} else if m.summary != "" {
-		out += "\n" + activeStyle.Render(m.summary)
+		out += "\n" + m.fit(activeStyle.Render(m.summary))
 	}
 
 	return out

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,8 +14,6 @@ import (
 	"github.com/disintegration/imaging"
 	"golang.org/x/image/draw"
 )
-
-const previewWidth = 28
 
 func (m Model) boxHeight() int {
 	boxH := m.height - 8
@@ -44,17 +43,18 @@ func renderPreview(path string, width, height int) string {
 	return info + renderImage(img, width, height)
 }
 
-func renderImage(img image.Image, width, height int) string {
+func renderImage(img image.Image, maxW, maxRows int) string {
 	bounds := img.Bounds()
-	
-	targetW, targetH := width, height*2
-	if targetW < 8 {
-		targetW = 8
+	bw, bh := bounds.Dx(), bounds.Dy()
+	if bw == 0 || bh == 0 {
+		return ""
 	}
 
-	if targetH < 4 {
-		targetH = 4
-	}
+	scale := math.Min(float64(maxW) / float64(bw), float64(maxRows * 2) / float64(bh))
+	
+	targetW := max(2, int(float64(bw) * scale))
+	targetH := max(2, int(float64(bh) * scale))
+	targetH -= targetH % 2
 
 	var builder strings.Builder
 
