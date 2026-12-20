@@ -49,18 +49,21 @@ func (m Model) View() string {
 func (m Model) renderHeader() string {
 	preset := m.currentPreset()
 
-	header := titleStyle.Render("BITSHIFT") + fmt.Sprintf(" - %s | Preset: %s", m.dir, preset.Name)
-	if preset.HasQuality() {
-		header += fmt.Sprintf(" | Quality: %d", preset.Quality)
-	}
-
+	out := "same folder"
 	if m.outSub {
-		header += " | Out: " + converter.OutSubDir + "/"
-	} else {
-		header += " | Out: same folder"
+		out = converter.OutSubDir + "/"
 	}
 
-	return header
+	line1 := rainbow("BITSHIFT", m.tick * 8) + "  " + dirStyle.Render(truncateLeft(m.dir, max(10, m.termWidth() - 11)))
+
+	sep := helpStyle.Render(" | ")
+	line2 := helpStyle.Render("Preset ") + titleStyle.Render(preset.Name)
+	if preset.HasQuality() {
+		line2 += sep + helpStyle.Render("Quality ") + titleStyle.Render(fmt.Sprintf("%d", preset.Quality))
+	}
+	line2 += sep + helpStyle.Render("Output ") + titleStyle.Render(out)
+
+	return line1 + "\n" + line2
 }
 
 func (m Model) listMaxHeight() int {

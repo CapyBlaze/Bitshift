@@ -48,6 +48,7 @@ type Model struct {
 	quitting   bool
 	keys       KeyMap
 	help       help.Model
+	tick       int
 
 	// Sort / filter / search state
 	view      []int
@@ -93,7 +94,7 @@ func NewModel(startDir string) Model {
 }
 
 func (m Model) Init() tea.Cmd {
-	return m.requestEstimate()
+	return tea.Batch(m.requestEstimate(), tickCmd())
 }
 
 func (m Model) currentPreset() converter.Preset {

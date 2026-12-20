@@ -102,7 +102,7 @@ func (m Model) visibleRows() int {
 		return 10
 	}
 
-	rows := m.height - 10
+	rows := m.height - 11
 	if rows < 3 {
 		return 3
 	}

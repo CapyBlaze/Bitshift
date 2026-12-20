@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	listFirstRowY        = 2
+	listFirstRowY        = 3
 	checkboxX0           = 3
 	checkboxX1           = 5
 	wheelStep            = 1

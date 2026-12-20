@@ -21,6 +21,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 
+	case tickMsg:
+		m.tick++
+		return m, tea.Batch(tickCmd(), m.requestEstimate())
+
 	case tea.MouseMsg:
 		m.handleMouse(msg)
 

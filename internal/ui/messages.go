@@ -1,6 +1,19 @@
 package ui
 
-import "github.com/CapyBlaze/Bitshift/internal/converter"
+import (
+	"time"
+
+	"github.com/CapyBlaze/Bitshift/internal/converter"
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+type tickMsg time.Time
+
+func tickCmd() tea.Cmd {
+	return tea.Tick(100 * time.Millisecond, func(t time.Time) tea.Msg {
+		return tickMsg(t)
+	})
+}
 
 type convertDoneMsg struct {
 	index  int
