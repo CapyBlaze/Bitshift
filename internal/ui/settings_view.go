@@ -37,14 +37,18 @@ func (m Model) editView() string {
 			value = m.renderIcoSizes(p, focused)
 		}
 
-		line := fmt.Sprintf("%-10s %s", label, value)
+		head := fmt.Sprintf("%-10s", label)
 		if focused {
-			line = activeStyle.Render("> " + line)
+			head = activeStyle.Render("> " + head)
+			if f != fieldIco {
+				value = activeStyle.Render(value)
+			}
+
 		} else {
-			line = "  " + line
+			head = "  " + head
 		}
 
-		rows = append(rows, line)
+		rows = append(rows, head + " " + value)
 	}
 
 	hint := "↑/↓ field · ←/→ change · enter/esc close"
@@ -72,7 +76,7 @@ func (m Model) renderIcoSizes(p converter.Preset, focused bool) string {
 		}
 
 		if focused && i == m.icoCur {
-			cell = activeStyle.Render(cell)
+			cell = curStyle.Render(cell)
 		}
 
 		parts = append(parts, cell)
