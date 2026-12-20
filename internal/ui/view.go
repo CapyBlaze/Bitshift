@@ -57,7 +57,8 @@ func (m Model) renderHeader() string {
 	line1 := gradient("BITSHIFT", m.tick * 6) + "  " + dirStyle.Render(truncateLeft(m.dir, max(10, m.termWidth() - 11)))
 
 	sep := helpStyle.Render(" | ")
-	line2 := helpStyle.Render("Preset ") + titleStyle.Render(preset.Name)
+	line2 := helpStyle.Render("Preset ") + 
+		titleStyle.Render(fmt.Sprintf("%s (%d/%d)", preset.Name, m.presetIdx + 1, len(m.presets)))
 	if preset.HasQuality() {
 		line2 += sep + helpStyle.Render("Quality ") + titleStyle.Render(fmt.Sprintf("%d", preset.Quality))
 	}
