@@ -58,7 +58,7 @@ func (m Model) less(a, b fileItem) bool {
 	return r < 0
 }
 
-var typeFilters = []string{"", ".jpg", ".png", ".webp", ".gif", ".bmp", ".tiff", ".ico"}
+var typeFilters = []string{"", ".jpg", ".png", ".webp", ".avif", ".heic", ".gif", ".bmp", ".tiff", ".ico"}
 
 func normExt(name string) string {
 	ext := strings.ToLower(filepath.Ext(name))
@@ -68,6 +68,8 @@ func normExt(name string) string {
 		return ".jpg"
 	case ".tif":
 		return ".tiff"
+	case ".heif":
+		return ".heic"
 	}
 
 	return ext

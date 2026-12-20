@@ -10,6 +10,7 @@ const (
 	FormatBMP  Format = "bmp"
 	FormatTIFF Format = "tiff"
 	FormatGIF  Format = "gif"
+	FormatAVIF Format = "avif"
 )
 
 const OutSubDir = "bitshift_out"

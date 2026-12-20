@@ -11,7 +11,6 @@ import (
 
 	"github.com/CapyBlaze/Bitshift/internal/converter"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/disintegration/imaging"
 	"golang.org/x/image/draw"
 )
 
@@ -29,7 +28,7 @@ func (m Model) previewRows() int {
 } 
 
 func renderPreview(path string, width, height int) string {
-	img, err := imaging.Open(path, imaging.AutoOrientation(true))
+	img, err := converter.Decode(path)
 	if err != nil {
 		return fmt.Sprintf("Error decoding image: %v", err)
 	}
