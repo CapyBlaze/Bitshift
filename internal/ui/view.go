@@ -54,7 +54,7 @@ func (m Model) renderHeader() string {
 		out = converter.OutSubDir + "/"
 	}
 
-	line1 := rainbow("BITSHIFT", m.tick * 8) + "  " + dirStyle.Render(truncateLeft(m.dir, max(10, m.termWidth() - 11)))
+	line1 := gradient("BITSHIFT", m.tick * 6) + "  " + dirStyle.Render(truncateLeft(m.dir, max(10, m.termWidth() - 11)))
 
 	sep := helpStyle.Render(" | ")
 	line2 := helpStyle.Render("Preset ") + titleStyle.Render(preset.Name)

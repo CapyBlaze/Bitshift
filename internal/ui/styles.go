@@ -3,8 +3,8 @@ package ui
 import "github.com/charmbracelet/lipgloss"
 
 var (
-	titleStyle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("86"))
-	dirStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("39")).Bold(true)
+	titleStyle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("135"))
+	dirStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("141")).Bold(true)
 	activeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("212")).Bold(true)
 	errStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
 	boxStyle    = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
