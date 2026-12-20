@@ -194,3 +194,50 @@ func (m *Model) toggleAll() {
 		}
 	}
 }
+
+func (m *Model) reloadDir() {
+	type saved struct {
+		status   string
+		selected bool
+	}
+
+	old := make(map[string]saved, len(m.files))
+	for _, f := range m.files {
+		old[f.path] = saved{f.status, f.selected}
+	}
+
+	keepPath := ""
+	if cur, ok := m.current(); ok {
+		keepPath = cur.path
+	}
+
+	query, offset, errMsg := m.query, m.offset, m.errMsg
+
+	m.loadDir(m.dir)
+
+	for i := range m.files {
+		if s, ok := old[m.files[i].path]; ok {
+			m.files[i].status = s.status
+			m.files[i].selected = s.selected
+		}
+	}
+
+	m.query = query
+	m.search.SetValue(query)
+
+	if m.errMsg == "" {
+		m.errMsg = errMsg
+	}
+
+	m.rebuildView()
+
+	m.offset = offset
+	for vi, fi := range m.view {
+		if m.files[fi].path == keepPath {
+			m.cursor = vi
+			break
+		}
+	}
+
+	m.syncScroll()
+}

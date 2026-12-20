@@ -101,4 +101,9 @@ func (m *Model) finishConversion() {
 			m.files[i].selected = false
 		}
 	}
+
+	m.preview = map[string]string{}
+	m.afters = map[string]string{}
+	m.estimates = map[string]int64{}
+	m.reloadDir()
 }
