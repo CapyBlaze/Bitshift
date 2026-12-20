@@ -43,6 +43,11 @@ type Model struct {
 	afters     map[string]string
 	showAfter  bool
 
+	// Custom settings panel state
+	editing   bool
+	editField int
+	icoCur    int
+
 	// Misc state
 	showHelp   bool
 	quitting   bool
@@ -74,7 +79,7 @@ func NewModel(startDir string) Model {
 
 	m := Model{
 		search:    ti,
-		presets:   converter.DefaultPresets,
+		presets:   converter.AllPresets(),
 		preview:   map[string]string{},
 		estimates: map[string]int64{},
 		afters:    map[string]string{},
@@ -85,7 +90,7 @@ func NewModel(startDir string) Model {
 
 	m.loadDir(startDir)
 	m.quality = m.presets[0].Quality
-	m.help.ShortSeparator = " | "
+	m.help.ShortSeparator = " · "
 	m.help.Styles.ShortKey = keyStyle
 	m.help.Styles.ShortDesc = descStyle
 	m.help.Styles.ShortSeparator = helpStyle
@@ -117,7 +122,14 @@ func (m *Model) adjustQuality(d int) {
 		return
 	}
 
-	m.quality = min(100, max(5, m.quality+d))
+	m.setQuality(m.quality + d)
+}
+
+func (m *Model) setQuality(q int) {
+	m.quality = min(100, max(5, q))
+	if m.isCustom() {
+		m.presets[m.presetIdx].Quality = m.quality
+	}
 }
 
 func (m Model) outDirFor(src string) string {

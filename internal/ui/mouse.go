@@ -15,7 +15,7 @@ const (
 )
 
 func (m *Model) handleMouse(msg tea.MouseMsg) {
-	if m.converting || m.searching || m.showHelp {
+	if m.converting || m.showHelp || m.searching || m.editing {
 		return
 	}
 

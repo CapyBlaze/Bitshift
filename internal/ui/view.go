@@ -21,6 +21,10 @@ func (m Model) View() string {
 		return m.helpView()
 	}
 
+	if m.editing {
+		return m.editView()
+	}
+
 	listW, previewW := m.layout()
 
 	left := boxStyle.
@@ -59,10 +63,13 @@ func (m Model) renderHeader() string {
 	sep := helpStyle.Render(" | ")
 	line2 := helpStyle.Render("Preset ") + 
 		titleStyle.Render(fmt.Sprintf("%s (%d/%d)", preset.Name, m.presetIdx + 1, len(m.presets)))
-	if preset.HasQuality() {
+	
+	if preset.IsCustom() {
+		line2 += helpStyle.Render("  " + preset.Summary())
+	} else if preset.HasQuality() {
 		line2 += sep + helpStyle.Render("Quality ") + titleStyle.Render(fmt.Sprintf("%d", preset.Quality))
 	}
-	line2 += sep + helpStyle.Render("Output ") + titleStyle.Render(out)
+	line2 += sep + helpStyle.Render("Out ") + titleStyle.Render(out)
 
 	return line1 + "\n" + line2
 }

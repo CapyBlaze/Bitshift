@@ -38,7 +38,7 @@ func (k KeyMap) helpGroups() (left, right []helpGroup) {
 
 	right = []helpGroup{
 		{"Sort / filter / search", rowsOf(k.Search, k.Sort, k.SortReverse, k.FilterType, k.Clear)},
-		{"Conversion", rowsOf(k.PresetNext, k.PresetPrev, k.QualityUp, k.QualityDown, k.ToggleOut, k.ToggleAfter)},
+		{"Conversion", rowsOf(k.Custom, k.PresetNext, k.PresetPrev, k.QualityUp, k.QualityDown, k.ToggleOut, k.ToggleAfter)},
 		{"Other", rowsOf(k.Help, k.Quit)},
 	}
 

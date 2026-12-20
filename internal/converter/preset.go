@@ -1,5 +1,11 @@
 package converter
 
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
 type Preset struct {
 	Key     string
 	Name    string
@@ -30,4 +36,47 @@ var DefaultPresets = []Preset{
 	{Key: "webp-1920", Name: "Webp max 1920px", Format: FormatWEBP, Quality: 80, MaxDim: 1920},
 	{Key: "png-1080", Name: "PNG max 1080px", Format: FormatPNG, MaxDim: 1080},
 	{Key: "thumb", Name: "Thumbnail 256px", Format: FormatJPG, Quality: 75, MaxDim: 256},
+}
+
+const CustomKey = "custom"
+
+func (p Preset) IsCustom() bool {
+	return p.Key == CustomKey
+}
+
+var CustomFormats = []Format{FormatJPG, FormatPNG, FormatWEBP, FormatGIF, FormatBMP, FormatTIFF, FormatICO}
+var IcoSizes = []int{16, 32, 48, 64, 128, 256}
+
+func NewCustomPreset() Preset {
+	return Preset{Key: CustomKey, Name: "Custom", Format: FormatJPG, Quality: 85, Sizes: []int{16, 32, 48}}
+}
+
+func AllPresets() []Preset {
+	return append(slices.Clone(DefaultPresets), NewCustomPreset())
+}
+
+func (p Preset) Summary() string {
+	parts := []string{strings.ToUpper(string(p.Format))}
+
+	if p.HasQuality() {
+		parts = append(parts, fmt.Sprintf("Quality %d", p.Quality))
+	}
+
+	switch {
+	case p.Format == FormatICO:
+		sizes := make([]string, 0, len(p.Sizes))
+		for _, s := range p.Sizes {
+			sizes = append(sizes, fmt.Sprint(s))
+		}
+
+		parts = append(parts, "sizes " + strings.Join(sizes, ", "))
+	
+	case p.MaxDim > 0:
+		parts = append(parts, fmt.Sprintf("max %dpx", p.MaxDim))
+	
+	default:
+		parts = append(parts, "original size")
+	}
+
+	return strings.Join(parts, " · ")
 }

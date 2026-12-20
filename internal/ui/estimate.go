@@ -9,13 +9,13 @@ import (
 
 func (m Model) estimateKey(path string) string {
 	p := m.currentPreset()
-	return fmt.Sprintf("%s|%s|%d|%d|%d|%d", 
-		path, p.Format, p.Quality, p.MaxDim, m.previewImgW(), m.previewRows())
+	return fmt.Sprintf("%s|%s|%d|%d|%v|%d|%d", 
+		path, p.Format, p.Quality, p.MaxDim, p.Sizes, m.previewImgW(), m.previewRows())
 }
 
 func (m *Model) requestEstimate() tea.Cmd {
 	cur, ok := m.current()
-	if m.converting || m.previewHidden() || !ok || cur.isDir {
+	if m.converting || m.editing || m.previewHidden() || !ok || cur.isDir {
 		return nil
 	}
 

@@ -22,6 +22,7 @@ type KeyMap struct {
 	FilterType  key.Binding
 	Clear       key.Binding
 	Search	    key.Binding
+	Custom      key.Binding
 }
 
 func newKeyMap() KeyMap {
@@ -45,11 +46,12 @@ func newKeyMap() KeyMap {
 		FilterType:  key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "filter type")),
 		Clear:       key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "clear search/filter")),
 		Search:      key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "search")),
+		Custom:      key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "custom settings")),
 	}
 }
 
 func (k KeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Help, k.Quit, k.Select, k.Open, k.Search, k.Sort, k.PresetNext}
+	return []key.Binding{k.Help, k.Quit, k.Select, k.Open, k.Search, k.Custom, k.PresetNext}
 }
 
 func (k KeyMap) FullHelp() [][]key.Binding {

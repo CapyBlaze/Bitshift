@@ -17,6 +17,10 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 		return m.handleSearchKey(msg)
 	}
 
+	if m.editing {
+		return m.handleEditKey(msg)
+	}
+
 	switch {
 	case key.Matches(msg, k.Quit):
 		m.quitting = true
@@ -66,6 +70,8 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 		m.clearFilters()
 	case key.Matches(msg, k.Search):
 		m.startSearch()
+	case key.Matches(msg, k.Custom):
+		m.openSettings()
 	}
 
 	return nil, false

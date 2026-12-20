@@ -13,4 +13,6 @@ var (
 	keyStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("212")).Bold(true)
 	descStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("250"))
 	helpKeyCol = keyStyle.Width(14)
+
+	curStyle = lipgloss.NewStyle().Reverse(true)
 )
