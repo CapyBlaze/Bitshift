@@ -17,6 +17,11 @@ type KeyMap struct {
 	ToggleAfter key.Binding
 	Help        key.Binding
 	Quit        key.Binding
+	Sort        key.Binding
+	SortReverse key.Binding
+	FilterType  key.Binding
+	Clear       key.Binding
+	Search	    key.Binding
 }
 
 func newKeyMap() KeyMap {
@@ -35,11 +40,16 @@ func newKeyMap() KeyMap {
 		ToggleAfter: key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "before/after")),
 		Help:        key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
 		Quit:        key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
+		Sort:        key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "sort by")),
+		SortReverse: key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "reverse order")),
+		FilterType:  key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "filter type")),
+		Clear:       key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "clear search/filter")),
+		Search:      key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "search")),
 	}
 }
 
 func (k KeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Select, k.PresetNext, k.Open, k.ToggleAfter, k.Help, k.Quit}
+	return []key.Binding{k.Select, k.PresetNext, k.Open, k.Search, k.ToggleAfter, k.Help, k.Quit}
 }
 
 func (k KeyMap) FullHelp() [][]key.Binding {
@@ -47,6 +57,7 @@ func (k KeyMap) FullHelp() [][]key.Binding {
 		{k.Up, k.Down, k.Parent, k.Open},
 		{k.Select, k.SelectAll, k.ToggleOut},
 		{k.PresetNext, k.PresetPrev, k.QualityUp, k.QualityDown},
+		{k.Search, k.Sort, k.SortReverse, k.FilterType, k.Clear},
 		{k.ToggleAfter, k.Help, k.Quit},
 	}
 }

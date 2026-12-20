@@ -14,11 +14,12 @@ func (m Model) estimateKey(path string) string {
 }
 
 func (m *Model) requestEstimate() tea.Cmd {
-	if m.converting || m.previewHidden() || len(m.files) == 0 || m.files[m.cursor].isDir {
+	cur, ok := m.current()
+	if m.converting || m.previewHidden() || !ok || cur.isDir {
 		return nil
 	}
 
-	path := m.files[m.cursor].path
+	path := cur.path
 	key := m.estimateKey(path)
 	if _, ok := m.estimates[key]; ok {
 		return nil

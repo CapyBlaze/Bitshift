@@ -42,7 +42,8 @@ func (m Model) View() string {
 		body = lipgloss.JoinHorizontal(lipgloss.Top, left, " ", right)
 	}
 	
-	return m.fit(m.renderHeader()) + "\n" + body + m.renderMessages() + "\n" + m.help.View(m.keys) + "\n"
+	return m.fit(m.renderHeader()) + "\n" + body + "\n" + m.fit(m.renderStatusBar()) + 
+		m.renderMessages() + "\n" + m.help.View(m.keys) + "\n"
 }
 
 func (m Model) renderHeader() string {
@@ -79,30 +80,34 @@ func checkbox(selected bool) string {
 }
 
 func (m Model) renderList(listW int) string {
-	if len(m.files) == 0 {
+	if len(m.view) == 0 {
+		if len(m.files) > 0 {
+			return "No match (esc to clear search/filter)"
+		}
+
 		return "Folder is empty or no images were found"
 	}
 
 	vis := m.visibleRows()
 
 	start := m.offset
-	if start > len(m.files) {
-		start = len(m.files)
+	if start > len(m.view) {
+		start = len(m.view)
 	}
 
 	end := start + vis
-	if end > len(m.files) {
-		end = len(m.files)
+	if end > len(m.view) {
+		end = len(m.view)
 	}
 
 	var builder strings.Builder
 	
 	if start > 0 {
-		builder.WriteString(fmt.Sprintf("... (showing %d-%d of %d)\n", start, end, len(m.files)))
+		builder.WriteString(fmt.Sprintf("... (showing %d-%d of %d)\n", start + 1, end, len(m.files)))
 	}
 
 	for i := start; i < end; i++ {
-		line := m.renderFileLine(m.files[i], listW)
+		line := m.renderFileLine(m.files[m.view[i]], listW)
 
 		cursor := " "
 		if i == m.cursor {
@@ -116,7 +121,7 @@ func (m Model) renderList(listW int) string {
 	}
 
 	if end < len(m.files) {
-		builder.WriteString(fmt.Sprintf("... (showing %d-%d of %d)", start+1, end, len(m.files)))
+		builder.WriteString(fmt.Sprintf("... (showing %d-%d of %d)", start + 1, end, len(m.files)))
 	}
 
 	return builder.String()
@@ -135,12 +140,13 @@ func (m Model) renderFileLine(f fileItem, listW int) string {
 }
 
 func (m Model) renderPreviewContent() string {
-	if len(m.files) == 0 || m.files[m.cursor].isDir {
+	cur, ok := m.current()
+	if !ok || cur.isDir {
 		return "Select an image to preview"
 	}
 
-	f := m.files[m.cursor]
-
+	f := *cur
+	
 	var pv string
 	if m.showAfter {
 		pv = m.renderAfter(f)

@@ -21,6 +21,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 
+	case tea.MouseMsg:
+		m.handleMouse(msg)
+
 	case convertDoneMsg:
 		m.handleConvertDone(msg)
 

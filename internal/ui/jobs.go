@@ -19,7 +19,8 @@ func (m *Model) startConversion() tea.Cmd {
 	preset := m.currentPreset()
 
 	var jobs []job
-	for i, f := range m.files {
+	for _, i := range m.view {
+		f := m.files[i]
 		if f.isParent || !f.selected {
 			continue
 		}
@@ -47,7 +48,6 @@ func (m *Model) startConversion() tea.Cmd {
 
 	cmds := make([]tea.Cmd, 0, len(jobs))
 	for _, j := range jobs {
-		j := j
 		out := m.outDirFor(j.path)
 		cmds = append(cmds, func() tea.Msg {
 			sem <- struct{}{}

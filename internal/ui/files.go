@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/CapyBlaze/Bitshift/internal/converter"
@@ -88,27 +87,14 @@ func (m *Model) loadDir(dir string) {
 		}
 	}
 
-	sort.Slice(dirs, func(i, j int) bool {
-		if dirs[i].isParent {
-			return true
-		}
-
-		if dirs[j].isParent {
-			return false
-		}
-
-		return strings.ToLower(dirs[i].name) < strings.ToLower(dirs[j].name)
-	})
-
-	sort.Slice(imgs, func(i, j int) bool {
-		return strings.ToLower(imgs[i].name) < strings.ToLower(imgs[j].name)
-	})
-
 	m.dir = absDir
 	m.files = append(dirs, imgs...)
-	m.cursor = 0
 	m.errMsg = ""
 	m.offset = 0
+	m.query = ""
+	m.search.SetValue("")
+	m.view = nil
+	m.rebuildView()
 }
 
 func (m Model) visibleRows() int {
@@ -126,7 +112,7 @@ func (m Model) visibleRows() int {
 
 func (m *Model) syncScroll() {
 	vis := m.visibleRows()
-	if len(m.files) == 0 {
+	if len(m.view) == 0 {
 		m.offset = 0
 		m.cursor = 0
 		return
@@ -138,7 +124,7 @@ func (m *Model) syncScroll() {
 		m.offset = m.cursor - vis + 1
 	}
 
-	maxOffset := len(m.files) - vis
+	maxOffset := len(m.view) - vis
 	if maxOffset < 0 {
 		maxOffset = 0
 	}
@@ -149,16 +135,11 @@ func (m *Model) syncScroll() {
 }
 
 func (m *Model) moveCursor(delta int) {
-	if m.converting {
+	if m.converting || len(m.view) == 0 {
 		return
 	}
 
-	next := m.cursor + delta
-	if next < 0 || next >= len(m.files) {
-		return
-	}
-
-	m.cursor = next
+	m.cursor = min(len(m.view) - 1, max(0, m.cursor + delta))
 	m.syncScroll()
 }
 
@@ -174,11 +155,11 @@ func (m *Model) goToParent() {
 }
 
 func (m *Model) toggleCurrent() {
-	if m.converting || len(m.files) == 0 {
+	cur, ok := m.current()
+	if m.converting || !ok {
 		return
 	}
 
-	cur := &m.files[m.cursor]
 	if !cur.isParent {
 		cur.selected = !cur.selected
 	}
@@ -190,7 +171,8 @@ func (m *Model) toggleAll() {
 	}
 
 	all, hasAny := true, false
-	for _, f := range m.files {
+	for _, i := range m.view {
+		f := m.files[i]
 		if f.isDir {
 			continue
 		}
@@ -206,7 +188,7 @@ func (m *Model) toggleAll() {
 		return
 	}
 
-	for i := range m.files {
+	for _, i := range m.view {
 		if !m.files[i].isDir {
 			m.files[i].selected = !all
 		}

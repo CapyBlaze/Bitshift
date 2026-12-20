@@ -2,10 +2,12 @@ package ui
 
 import (
 	"path/filepath"
+	"time"
 
 	"github.com/CapyBlaze/Bitshift/internal/converter"
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/progress"
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -46,10 +48,31 @@ type Model struct {
 	quitting   bool
 	keys       KeyMap
 	help       help.Model
+
+	// Sort / filter / search state
+	view      []int
+	sortBy    sortMode
+	sortDesc  bool
+	typeIdx   int
+	query     string
+	searching bool
+	search    textinput.Model
+
+	// Mouse state
+	lastClickIdx int
+	lastClickAt  time.Time
+	
 }
 
 func NewModel(startDir string) Model {
+	ti := textinput.New()
+	ti.Prompt = "/ "
+	ti.Placeholder = "Search..."
+	ti.CharLimit = 64
+	ti.Width = 30
+
 	m := Model{
+		search:    ti,
 		presets:   converter.DefaultPresets,
 		preview:   map[string]string{},
 		estimates: map[string]int64{},

@@ -13,6 +13,10 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 		return nil, true
 	}
 
+	if m.searching {
+		return m.handleSearchKey(msg)
+	}
+
 	switch {
 	case key.Matches(msg, k.Quit):
 		m.quitting = true
@@ -49,17 +53,30 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 		m.adjustQuality(-5)
 	case key.Matches(msg, k.Open):
 		return m.activate()
+	case key.Matches(msg, k.Sort):
+		m.sortBy = (m.sortBy + 1) % sortModeCount
+		m.rebuildView()
+	case key.Matches(msg, k.SortReverse):
+		m.sortDesc = !m.sortDesc
+		m.rebuildView()
+	case key.Matches(msg, k.FilterType):
+		m.typeIdx = (m.typeIdx + 1) % len(typeFilters)
+		m.rebuildView()
+	case key.Matches(msg, k.Clear):
+		m.clearFilters()
+	case key.Matches(msg, k.Search):
+		m.startSearch()
 	}
 
 	return nil, false
 }
 
 func (m *Model) activate() (tea.Cmd, bool) {
-	if m.converting || len(m.files) == 0 {
+	cur, ok := m.current()
+	if m.converting || !ok {
 		return nil, false
 	}
 
-	cur := m.files[m.cursor]
 	if cur.isDir {
 		m.loadDir(cur.path)
 		return m.requestEstimate(), true

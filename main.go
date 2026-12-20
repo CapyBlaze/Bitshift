@@ -37,7 +37,7 @@ func main() {
 	startDir := defaultStartDir()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 
-	p := tea.NewProgram(ui.NewModel(startDir))
+	p := tea.NewProgram(ui.NewModel(startDir), tea.WithAltScreen(), tea.WithMouseCellMotion())
 	if _, err := p.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error running program: %v\n", err)
 		os.Exit(1)
