@@ -163,7 +163,20 @@ func (m *Model) handleSearchKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 
 	m.search, _ = m.search.Update(msg)
 	m.query = m.search.Value()
+
+	if strings.EqualFold(strings.TrimSpace(m.query), secretWord) {
+		m.searching = false
+		m.search.Blur()
+		m.search.SetValue("")
+		m.query = ""
+		m.rebuildView()
+		m.cat = true
+
+		return nil, false	
+	}
+
 	m.rebuildView()
+
 	return nil, false
 }
 

@@ -15,7 +15,12 @@ const (
 )
 
 func (m *Model) handleMouse(msg tea.MouseMsg) {
-	if m.converting || m.showHelp || m.searching || m.editing {
+	if m.converting || m.showHelp || m.searching || m.editing || m.cat {
+		return
+	}
+
+	if msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionPress && msg.Y == 0 {
+		m.clickLogo()
 		return
 	}
 

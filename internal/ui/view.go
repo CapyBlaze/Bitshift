@@ -17,6 +17,10 @@ func (m Model) View() string {
 		return m.tooSmallView()
 	}
 
+	if m.cat {
+		return m.catView()
+	}
+
 	if m.showHelp {
 		return m.helpView()
 	}

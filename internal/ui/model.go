@@ -48,6 +48,12 @@ type Model struct {
 	editField int
 	icoCur    int
 
+	// Easter egg
+	cat           bool
+	typed         string
+	logoClicks    int
+	lastLogoClick time.Time
+
 	// Misc state
 	showHelp   bool
 	quitting   bool
@@ -67,7 +73,6 @@ type Model struct {
 	// Mouse state
 	lastClickIdx int
 	lastClickAt  time.Time
-	
 }
 
 func NewModel(startDir string) Model {

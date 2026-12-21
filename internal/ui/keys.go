@@ -13,12 +13,21 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 		return nil, true
 	}
 
+	if m.cat && !key.Matches(msg, k.Quit) {
+		m.cat = false
+		return nil, true
+	}
+
 	if m.searching {
 		return m.handleSearchKey(msg)
 	}
 
 	if m.editing {
 		return m.handleEditKey(msg)
+	}
+
+	if m.handleEggKey(msg) {
+		return nil, true
 	}
 
 	switch {
