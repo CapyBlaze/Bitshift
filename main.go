@@ -11,9 +11,9 @@ import (
 	"github.com/muesli/termenv"
 )
 
-func defaultStartDir() string {
-	if len(os.Args) > 1 && os.Args[1] != "" {
-		return os.Args[1]
+func defaultStartDir(args []string) string {
+	if len(args) > 0 && args[0] != "" {
+		return args[0]
 	}
 
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
@@ -34,7 +34,12 @@ func defaultStartDir() string {
 }
 
 func main() {
-	startDir := defaultStartDir()
+	opts := parseFlags()
+	if opts.headless() {
+		os.Exit(runCLI(opts))
+	}
+
+	startDir := defaultStartDir(opts.paths)
 	lipgloss.SetColorProfile(termenv.TrueColor)
 
 	p := tea.NewProgram(ui.NewModel(startDir), tea.WithAltScreen(), tea.WithMouseCellMotion())
